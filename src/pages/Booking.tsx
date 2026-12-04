@@ -1,3 +1,4 @@
+import { mowingService } from '@/utils/mowingServiceCatalog';
 import * as React from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -610,7 +611,8 @@ export const Booking = () => {
                           watchedValues.clientType || 'one_off',
                           settings.pricing
                         );
-                        const isCalculated = priceResult.pricingStatus === 'calculated';
+                        const service = mowingService(id, detail.name, detail.publicDescription || detail.description);
+                        const isCalculated = intakeKind(requestedQuote, id, priceResult.pricingStatus !== 'calculated') === 'booking';
                         return (
                           <button
                             key={id}
@@ -618,8 +620,8 @@ export const Booking = () => {
                             onClick={() => setValue('serviceType', id as any)}
                             className={cn("flex flex-col p-3 rounded-2xl border-2 text-left h-32 relative transition-colors", watchedValues.serviceType === id ? "border-secondary bg-secondary/5 ring-1 ring-secondary" : "border-border bg-background hover:border-secondary/50")}
                           >
-                            <span className="font-black text-[10px] uppercase tracking-tight italic">{detail.name}</span>
-                            <span className="text-[9px] text-clay font-bold mt-1 line-clamp-2">{detail.publicDescription || detail.description}</span>
+                            <span className="font-black text-[10px] uppercase tracking-tight italic">{service.name}</span>
+                            <span className="text-[9px] text-clay font-bold mt-1 line-clamp-2">{service.description}</span>
                             
                             <div className="mt-auto flex flex-col">
                               {isCalculated ? (
@@ -677,7 +679,7 @@ export const Booking = () => {
                         <div className="text-right flex flex-col items-end">
                           <span className="text-charcoal">{est.packageName}</span>
                           <span className="text-[10px] text-clay/80 normal-case mt-1 max-w-[200px] leading-tight">
-                            {settings?.pricing?.packageDetails?.[watchedValues.serviceType as keyof typeof settings.pricing.packageDetails]?.description}
+                            {mowingService(watchedValues.serviceType, est.packageName, settings?.pricing?.packageDetails?.[watchedValues.serviceType as keyof typeof settings.pricing.packageDetails]?.description).description}
                           </span>
                         </div>
                       </div>

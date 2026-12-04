@@ -1,6 +1,7 @@
+import {mowingService} from './mowingServiceCatalog.js';
 /** One intake contract for the booking UI, job ledger and public availability. */
 export function intakeKind(requestedQuote: boolean, packageId: string, requiresQuote: boolean) {
-  return requestedQuote || packageId === 'large_lot_acreage' || requiresQuote ? 'quote' : 'booking';
+  return requestedQuote || mowingService(packageId).quoteOnly || requiresQuote ? 'quote' : 'booking';
 }
 
 export function isUnscheduledQuote(job: { status?: string; scheduledDate?: number; source?: string; billingType?: string; quoteStatus?: string }) {

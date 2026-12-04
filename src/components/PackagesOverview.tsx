@@ -1,7 +1,9 @@
+import { mowingService } from '@/utils/mowingServiceCatalog';
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useSettings } from '@/hooks/useFirebase';
-import { computeGst } from '@/utils/money';
+import { deriveGstFromInclusive } from '@/utils/money';
+import { calculateBookingPrice } from '@/utils/pricing';
 import { Button } from '@/components/ui/Button';
 import { CheckCircle2, Plus, ArrowRight, Info } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -50,7 +52,7 @@ export const PackagesOverview = () => {
                 <th className="p-4 text-[10px] font-black uppercase tracking-widest text-clay border-b border-border/50 w-[20%]">Service Features</th>
                 {packages.map(([id, pkg]: [string, any]) => (
                   <th key={id} className="p-4 text-[10px] font-black uppercase tracking-widest text-deep-red border-b border-border/50 text-center w-[16%]">
-                    {pkg.name}
+                    {mowingService(id, pkg.name).name}
                   </th>
                 ))}
               </tr>
@@ -88,17 +90,18 @@ export const PackagesOverview = () => {
         {/* Package Cards Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 gap-8">
           {packages.map(([id, pkg]: [string, any]) => {
-            const basePrice = settings.pricing.base[id] || 0;
-            const priceDetails = computeGst(basePrice);
-            const isCustom = id === 'custom';
+            const price = calculateBookingPrice(id,'one_off',settings.pricing);
+            const priceDetails = deriveGstFromInclusive(price.estimatedTotal);
+            const service = mowingService(id, pkg.name, pkg.publicDescription || pkg.description);
+            const isCustom = service.quoteOnly || price.pricingStatus !== 'calculated';
 
             return (
               <div key={id} className="flex flex-col bg-white rounded-[40px] shadow-lg border border-border overflow-hidden group hover:border-secondary/30 transition-all duration-300">
                 {/* Header */}
                 <div className="p-6 bg-gradient-to-br from-ochre/10 to-transparent border-b border-border/30">
-                  <h4 className="text-xl font-black text-deep-red uppercase tracking-wide mb-2">{pkg.name}</h4>
+                  <h4 className="text-xl font-black text-deep-red uppercase tracking-wide mb-2">{service.name}</h4>
                   <p className="text-[11px] font-bold text-charcoal/70 leading-relaxed min-h-[40px]">
-                    {pkg.publicDescription || pkg.description}
+                    {service.description}
                   </p>
                 </div>
 
@@ -201,7 +204,7 @@ export const PackagesOverview = () => {
                     onClick={() => navigate('/booking?package=' + id)}
                     className="w-full h-14 bg-secondary text-white hover:bg-secondary-hover rounded-2xl font-black uppercase tracking-widest text-[11px] shadow-lg group-hover:shadow-xl transition-all flex items-center justify-center gap-2"
                   >
-                    {isCustom ? 'Request Custom Quote' : 'Book ' + pkg.name}
+                    {isCustom ? 'Request Custom Quote' : 'Book ' + service.name}
                     <ArrowRight className="h-4 w-4 group-hover:translate-x-1 transition-transform" />
                   </Button>
                 </div>

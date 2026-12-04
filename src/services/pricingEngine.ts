@@ -1,3 +1,4 @@
+import { mowingService } from '../utils/mowingServiceCatalog.js';
 import { PricingRules, ConditionFactors, AddOn, ClientType, ServicePackage, ServiceGrade, PricingSnapshot, BillingType } from '../types';
 import { GST_RATE, deriveGstFromInclusive } from '../utils/money';
 
@@ -17,7 +18,7 @@ export const calculateServicePrice = (
   if (squareFootage && rules.basePerSquareMetre) {
     const sqmPrice = squareFootage * rules.basePerSquareMetre;
     // Use sqm price if it's higher than base, or if package is "custom_quote"
-    if (servicePackage === 'custom_quote' || sqmPrice > basePrice) {
+    if (mowingService(servicePackage).quoteOnly || sqmPrice > basePrice) {
       basePrice = sqmPrice;
     }
   }
@@ -67,7 +68,7 @@ export const calculateServicePrice = (
   return {
     basePrice,
     packageId: servicePackage,
-    packageName: packageDetail?.name || servicePackage.replace(/_/g, ' '),
+    packageName: mowingService(servicePackage, packageDetail?.name).name,
     gradeAdjustment,
     conditionSurcharge,
     urgencySurcharge,
