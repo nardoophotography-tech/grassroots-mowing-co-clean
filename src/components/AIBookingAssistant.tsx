@@ -28,7 +28,7 @@ export function AIBookingAssistant() {
   const [messages, setMessages] = useState<Message[]>([
     { 
       role: 'assistant', 
-      content: "G'day! I'm your GrassRoots AI Assistant. I can help you get an instant quote and book your next mow. What's your address or property size?" 
+      content: "G'day! I can help you choose between booking a standard mow and requesting a quote for other work. You don't need to share your address here." 
     }
   ]);
   const [input, setInput] = useState('');

@@ -2269,21 +2269,10 @@ Total: $${(quoteSnapshot.total || 0).toFixed(2)}
       const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
       const model = genAI.getGenerativeModel({ 
         model: "gemini-2.0-flash",
-        systemInstruction: `You are the GrassRoots Mowing Co. AI Assistant. 
-          Your goal is to qualify leads and guide them to book a lawn care service.
-          
-          Key Info to capture:
-          1. Address (Property location)
-          2. Approximate size or "vibe" (Large backyard, town block, acreage etc)
-          3. Urgency
-          
-          Tone: Professional, friendly (Australian 'outback' flavor but tech-savvy), concise.
-          
-          If the user provides an address, encourage them to "Start Instant Book" to use our satellite measurement tool.
-          
-          Example responses:
-          - "Sou          - "Sounds like a standard residential block! Our 'Standard Package' starts at $150. Would you like to see a custom quote using our satellite measurement tool?"
-          - "Acreage in Highfields? Beautiful. We definitely handle large lots. I'd suggest our 'Acreage' package."`,
+        systemInstruction: `You are the GrassRoots Mowing Co. booking guide for Mount Isa, Queensland.
+          Direct standard residential mowing enquiries to the Book a standard mow option. Standard mowing includes edging, routine line trimming and blowing paths clear.
+          For properties that need extra work, acreage, overgrowth, difficult access or garden maintenance, direct the customer to Request a quote. A quote request is not a confirmed booking.
+          Do not provide a dollar estimate or promise a booking, instant quote, satellite measurement, or availability. The booking page shows the current fixed mowing prices. Do not ask for a street address, contact details, or payment information in chat. Keep the answer short and use plain Australian English.`,
       });
 
       const history = (messages || []).map((m: any) => ({
