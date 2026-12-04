@@ -1,3 +1,4 @@
+import { DEFAULT_BOOKING_SETTINGS } from '../utils/bookingSettings';
 import * as React from 'react';
 import { toast } from 'react-hot-toast';
 import { 
@@ -75,7 +76,7 @@ export function useJobs() {
     return () => unsubscribe();
   }, [user, profile?.role]);
 
-  const addJob = async (jobData: Omit<Job, 'id' | 'createdAt' | 'updatedAt'>) => {
+  const addJob = async (jobData: Omit<Job, 'id' | 'createdAt' | 'updatedAt'>, options: { notify?: boolean } = {}) => {
     const path = 'jobs';
     try {
       const now = Date.now();
@@ -88,7 +89,7 @@ export function useJobs() {
             
       const newJob = { id: docRef.id, ...jobData, createdAt: now, updatedAt: now, paymentStatus: 'unpaid' } as Job;
       // Fire-and-forget: notification failure must never block the booking save
-      triggerNotification('booking-confirmed', newJob).catch((err) => {
+      if (options.notify !== false) triggerNotification('booking-confirmed', newJob).catch((err) => {
         console.warn('[addJob] Notification failed (non-blocking):', err);
       });
 
@@ -860,26 +861,7 @@ export function useNotifications() {
 
 // ─── Booking Availability Settings ───────────────────────────────────────────
 
-export const DEFAULT_BOOKING_SETTINGS: BookingSettings = {
-  bookingIntakeOpenDate: '2026-06-26',
-  firstAvailableServiceDate: '2026-06-29',
-  maxBookingsPerDay: 6,
-  workingDays: {
-    monday: true,
-    tuesday: true,
-    wednesday: true,
-    thursday: true,
-    friday: true,
-    saturday: false,
-    sunday: false,
-  },
-  timeSlots: [
-    { id: 'morning', label: 'Morning Run', time: '08:00', enabled: true, maxBookings: 3 },
-    { id: 'afternoon', label: 'Afternoon Run', time: '13:00', enabled: true, maxBookings: 3 },
-  ],
-  blockedDates: [],
-  blockedSlots: [],
-};
+export { DEFAULT_BOOKING_SETTINGS } from '../utils/bookingSettings';
 
 export function useBookingSettings() {
   const [bookingSettings, setBookingSettings] = React.useState<BookingSettings>(DEFAULT_BOOKING_SETTINGS);

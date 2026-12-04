@@ -94,6 +94,20 @@ service cloud.firestore {
              data.keys().size() <= 30;
     }
 
+    function isValidQuote(data) {
+      return data.keys().hasAll(['quoteNumber', 'customer', 'lineItems', 'status',
+                                 'totalCents', 'issueDate', 'expiryDate', 'createdAt', 'updatedAt']) &&
+             data.quoteNumber is string && data.quoteNumber.size() > 0 && data.quoteNumber.size() <= 32 &&
+             data.customer.name is string && data.customer.name.size() > 0 &&
+             data.lineItems is list && data.lineItems.size() > 0 && data.lineItems.size() <= 200 &&
+             data.status in ['draft', 'sent', 'accepted', 'declined', 'expired', 'converted'] &&
+             // Money is stored as integer cents, never floats — guard against drift at the boundary.
+             data.totalCents is int && data.subtotalCents is int && data.gstCents is int &&
+             data.totalCents >= 0 &&
+             data.issueDate is number && data.expiryDate is number &&
+             data.keys().size() <= 30;
+    }
+
     function isValidAsset(data) {
       return data.keys().hasAll(['type', 'url', 'createdAt']) &&
              data.type in ['logo', 'hero', 'banner', 'service', 'gallery', 'branding'] &&
@@ -164,19 +178,47 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // A client write can release a slot but cannot take or move one.
+    function occupiesJobSlot(data) {
+      return data.get('scheduledDate', 0) > 0 &&
+             data.get('status', '') != 'cancelled' &&
+             data.get('status', '') != 'quoted' &&
+             !(data.get('status', '') == 'scheduled' &&
+               data.get('source', '') == 'website_booking' &&
+               data.get('billingType', '') == 'quote-required' &&
+               data.get('quoteStatus', '') != 'approved');
+    }
+
+    function preservesReservation() {
+      return !incoming().diff(existing()).affectedKeys().hasAny(['scheduledDate', 'timeSlot', 'preferredDate', 'runType', 'suburb']) &&
+             (!occupiesJobSlot(incoming()) || occupiesJobSlot(existing()));
+    }
+
     match /jobs/{jobId} {
       allow get: if isWorkforce() || (isSignedIn() && resource.data.clientId == request.auth.uid);
       allow list: if isWorkforce() || (isSignedIn() && resource.data.clientId == request.auth.uid);
-      allow create: if isValidJob(incoming());
+      // Only the server reservation transaction can create a dated job.
+      allow create: if isValidJob(incoming()) && incoming().scheduledDate == 0 && (
+        isWorkforce() || (
+          incoming().source == 'website_quote_request' &&
+          incoming().status == 'quoted' &&
+          incoming().quoteStatus == 'draft' &&
+          incoming().billingType == 'quote-required' &&
+          incoming().scheduledDate == 0 &&
+          incoming().price == 0 &&
+          incoming().paymentStatus == 'unpaid'
+        )
+      );
       // Public quote approval/rejection (customer follows an emailed quote link, may be
       // unauthenticated). Restricted to jobs that actually have an outstanding sent quote,
       // and to the quote-transition fields only. Payment-integrity fields (paymentStatus,
       // amountPaid, paidAt, stripeSessionId) are DELIBERATELY excluded — those are written
       // exclusively by the backend Admin SDK (Stripe webhook / manual-payment), which
       // bypasses these rules. This prevents anyone from forging a paid state.
-      allow update: if isWorkforce() || (isSignedIn() && existing().clientId == request.auth.uid) ||
+      allow update: if preservesReservation() && (
+                    isWorkforce() || (isSignedIn() && existing().clientId == request.auth.uid) ||
                     (existing().quoteStatus == 'sent' &&
-                     incoming().diff(existing()).affectedKeys().hasOnly(['quoteStatus', 'quoteApprovedAt', 'quoteRejectedAt', 'status', 'updatedAt', 'paymentMethod']));
+                     incoming().diff(existing()).affectedKeys().hasOnly(['quoteStatus', 'quoteApprovedAt', 'quoteRejectedAt', 'status', 'updatedAt', 'paymentMethod'])));
       allow delete: if isAdmin();
     }
 
@@ -190,6 +232,31 @@ service cloud.firestore {
       // mark any invoice 'paid'; it has been removed. Invoice writes now require workforce.
       allow update: if isWorkforce();
       allow delete: if isAdmin();
+    }
+
+    // ── Customer quotes ───────────────────────────────────────────────────
+    // Internal admin/staff tool. Quotes are NOT public: unlike jobs, there is no
+    // unauthenticated customer-approval path in this phase, so no public branch
+    // exists here. Delete is admin-only, matching invoices and jobs.
+    match /quotes/{quoteId} {
+      allow get:    if isWorkforce();
+      allow list:   if isWorkforce();
+      allow create: if isWorkforce() && isValidQuote(incoming());
+      allow update: if isWorkforce() && isValidQuote(incoming());
+      allow delete: if isAdmin();
+    }
+
+    // ── Atomic counters (quote numbering) ─────────────────────────────────
+    // counters/quotes-{YYYY} holds { year, seq }. Written inside a Firestore
+    // transaction by createQuote so two concurrent quotes cannot share a number.
+    // Workforce may increment; nobody may delete a counter, because deleting one
+    // would restart the sequence and reissue numbers already given to customers.
+    match /counters/{counterId} {
+      allow get:    if isWorkforce();
+      allow list:   if isWorkforce();
+      allow create: if isWorkforce();
+      allow update: if isWorkforce();
+      allow delete: if false;
     }
 
     match /automationLogs/{logId} {

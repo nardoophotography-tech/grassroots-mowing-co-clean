@@ -1,10 +1,11 @@
 import * as React from 'react';
-import { useSearchParams, useNavigate, Link } from 'react-router-dom';
+import { useSearchParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import { CheckCircle, Home, ShieldCheck, ArrowLeft, Loader2, Download, FileText } from 'lucide-react';
 import { motion } from 'motion/react';
 import { Button } from '@/components/ui/Button';
-import { doc, getDoc } from 'firebase/firestore';
+import { doc, getDocFromServer } from 'firebase/firestore';
 import { db } from '@/firebase';
+import { receiptResult } from '@/utils/bookingIntake';
 import { PaymentOptions } from '@/components/PaymentOptions';
 
 export const BookingSuccess = () => {
@@ -12,57 +13,70 @@ export const BookingSuccess = () => {
   const navigate = useNavigate();
   const jobId = searchParams.get('jobId');
   const invoiceId = searchParams.get('invoiceId');
-  const [loading, setLoading] = React.useState(true);
-  const [data, setData] = React.useState<any>(null);
+  // For a guest, the route can only confirm a write whose success this flow
+  // witnessed, or a record the viewer can read. Query parameters are not proof.
+  const acknowledged = useLocation().state?.receipt;
+  const ref = jobId ? 'job:' + jobId : invoiceId ? 'invoice:' + invoiceId : '';
+  const [checked, setChecked] = React.useState<{ ref: string; record: any } | null>(null);
+  const checkedHere = checked?.ref === ref;
+  const data = checkedHere ? checked?.record : null;
+  const receipt = receiptResult({jobId,invoiceId,acknowledged,record:data});
 
   React.useEffect(() => {
-    let interval: any;
-    const fetchData = async () => {
+    if (!jobId && !invoiceId) return;
+    if (jobId && acknowledged?.id === jobId && acknowledged?.kind === 'quote') return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const read = async (tries: number) => {
       try {
-        if (jobId) {
-          const snap = await getDoc(doc(db, 'jobs', jobId));
-          if (snap.exists()) {
-            const jobData = snap.data();
-            setData(jobData);
-            if (jobData.invoicePdfUrl) {
-              clearInterval(interval);
-            }
-          }
-        } else if (invoiceId) {
-          const snap = await getDoc(doc(db, 'invoices', invoiceId));
-          if (snap.exists()) {
-            const invData = snap.data();
-            setData(invData);
-            if (invData.invoicePdfUrl) {
-              clearInterval(interval);
-            }
-          }
-        }
-      } catch (err) {
-        console.error("Error fetching success data:", err);
-      } finally {
-        setLoading(false);
+        const snap = await getDocFromServer(doc(db, jobId ? 'jobs' : 'invoices', (jobId || invoiceId)!));
+        if (!active) return;
+        const record = snap.exists() ? snap.data() : null;
+        setChecked({ref,record});
+        if (record && !record.invoicePdfUrl && tries < 4) timer = setTimeout(() => void read(tries+1), 3000);
+      } catch {
+        if (active) setChecked({ref,record:null});
       }
     };
+    void read(0);
+    const initialTimeout = setTimeout(() => {
+      if (active) setChecked(old => old?.ref === ref ? old : {ref,record:null});
+    }, 8000);
+    return () => {active = false; clearTimeout(timer); clearTimeout(initialTimeout);};
+  }, [jobId, invoiceId, ref, acknowledged?.id, acknowledged?.kind]);
 
-    fetchData();
-    // Poll every 3 seconds for the invoice URL to appear
-    interval = setInterval(fetchData, 3000);
+  if (receipt === 'quote') return (
+    <main className="min-h-screen bg-cream flex items-center justify-center p-6">
+      <section className="w-full max-w-md rounded-3xl bg-white border border-ochre/10 p-8 shadow-2xl text-center">
+        <CheckCircle className="h-12 w-12 mx-auto mb-5 text-primary" aria-hidden="true" />
+        <h1 className="text-3xl font-serif text-charcoal mb-4">Quote request received</h1>
+        <p className="text-charcoal/80 mb-4">We’ll review the work and get back to you. No time has been booked and no payment is due.</p>
+        {jobId && <p className="mb-6 text-sm">Reference: <strong>{jobId.slice(-8).toUpperCase()}</strong></p>}
+        <Link to="/" className="text-primary underline">Back to GrassRoots</Link>
+      </section>
+    </main>
+  );
 
-    return () => clearInterval(interval);
-  }, [jobId, invoiceId]);
+  if (ref && !checkedHere && receipt === 'unknown') return (
+    <main className="min-h-screen bg-cream flex flex-col items-center justify-center p-6" aria-live="polite">
+      <Loader2 className="h-8 w-8 text-ochre animate-spin mb-4" aria-hidden="true" />
+      <p className="text-charcoal font-serif">Checking your reference…</p>
+    </main>
+  );
 
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-cream flex flex-col items-center justify-center p-6">
-        <Loader2 className="h-8 w-8 text-ochre animate-spin mb-4" />
-        <p className="text-charcoal/60 font-serif">Loading your booking…</p>
-      </div>
-    );
-  }
+  if (receipt === 'unknown') return (
+    <main className="min-h-screen bg-cream flex items-center justify-center p-6">
+      <section className="w-full max-w-md rounded-3xl bg-white border border-ochre/10 p-8 shadow-2xl">
+        <h1 className="text-3xl font-serif text-charcoal mb-4">We couldn’t verify this request</h1>
+        <p className="text-charcoal/80 mb-4">This doesn’t mean your booking failed. If you just submitted it, check for a message from GrassRoots or contact us before trying again.</p>
+        {(jobId || invoiceId) && <p className="mb-5 text-sm">Reference: {(jobId || invoiceId)!.slice(-8).toUpperCase()}</p>}
+        <Link to="/" className="text-primary underline">Back to GrassRoots</Link>
+      </section>
+    </main>
+  );
 
   const isPaid = data?.paymentStatus === 'paid' || data?.paymentStatus === 'successful' || data?.status === 'paid';
-
+  const paidOnArrival = (data?.paymentStatus === 'pending-cash' || data?.paymentMethod === 'cash') && !isPaid;
   return (
     <div className="min-h-screen bg-cream flex items-center justify-center p-6 relative overflow-hidden">
       <div className="absolute top-4 left-4 flex gap-2 z-20">
@@ -89,11 +103,13 @@ export const BookingSuccess = () => {
           <CheckCircle className="h-10 w-10" />
         </div>
         
-        <h1 className="text-3xl font-serif text-charcoal mb-4">{isPaid ? 'Payment Confirmed!' : 'Booking Confirmed!'}</h1>
+        <h1 className="text-3xl font-serif text-charcoal mb-4">{isPaid ? 'Payment confirmed' : receipt === 'invoice' ? 'Invoice found' : 'Booking confirmed'}</h1>
         <p className="text-charcoal/60 mb-8 leading-relaxed text-sm">
           {isPaid
-            ? 'Thank you for your payment. Your booking has been successfully confirmed and your account is up to date.'
-            : 'Thank you. Your booking has been confirmed — our team will be in touch, and payment is on arrival.'}
+            ? 'Your payment was recorded.'
+            : receipt === 'invoice' ? 'Payment hasn’t been confirmed for this invoice.'
+            : paidOnArrival ? 'Your booking is saved. Pay on arrival.'
+            : 'Your booking is saved. Payment hasn’t been confirmed yet.'}
         </p>
 
         <div className="bg-ochre/5 p-6 rounded-2xl mb-8 border border-ochre/10 text-left">
@@ -113,7 +129,7 @@ export const BookingSuccess = () => {
             <div>
               <span className="text-[10px] font-bold text-ochre uppercase tracking-widest block mb-1">Status</span>
               <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-green-100 text-green-700 text-[9px] font-bold uppercase tracking-wider">
-                {isPaid ? 'PAID & CONFIRMED' : 'CONFIRMED'}
+                {isPaid ? 'Paid' : paidOnArrival ? 'Pay on arrival' : 'Payment not confirmed'}
               </span>
             </div>
             {data?.amountPaid && (

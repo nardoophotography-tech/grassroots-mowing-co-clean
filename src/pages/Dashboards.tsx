@@ -10,7 +10,9 @@ import { PRICING_RULES } from '@/constants';
 import { calculateFinancialSummary } from '@/utils/finance';
 import { ADMIN_EMAILS } from '@/constants';
 import { calculateBookingPrice } from '@/utils/pricing';
+import { submitManualBooking, ManualBookingConflict, type ManualBookingAttempt } from '@/utils/manualBookingClient';
 import { cn } from '@/lib/utils';
+import { ManualBookingSlotSuggestion } from '@/components/ManualBookingSlotSuggestion';
 import { 
   PlusCircle, 
   MapPin, 
@@ -59,12 +61,12 @@ import { JOB_STATUS_LABELS, TIME_SLOT_LABELS } from '@/constants';
 import { GrassRootsGuardian } from '@/components/GrassRootsGuardian';
 
 const AdminDashboard = () => {
-  const { jobs, addJob, broadcastDailyStart, loading: jobsLoading, firestoreError: jobsFirestoreError } = useJobs();
+  const { jobs, broadcastDailyStart, loading: jobsLoading, firestoreError: jobsFirestoreError } = useJobs();
   const { clients, loading: clientsLoading } = useClients();
   const { invoices, loading: invoicesLoading } = useInvoices();
   const { payments, loading: paymentsLoading } = usePayments();
   const { settings } = useSettings();
-  const { profile } = useAuth();
+  const { profile, user } = useAuth();
   const navigate = useNavigate();
 
   const isLoading = jobsLoading || clientsLoading || invoicesLoading || paymentsLoading;
@@ -103,9 +105,11 @@ const AdminDashboard = () => {
   // Quick-book modal
   const [showQuickBook, setShowQuickBook] = React.useState(false);
   const [isBooking, setIsBooking] = React.useState(false);
+  const quickBookingAttempt = React.useRef<ManualBookingAttempt|null>(null);
+  const [quickSlotConflict,setQuickSlotConflict]=React.useState<ManualBookingConflict|null>(null);
   const tomorrow = new Date(Date.now() + 86400000).toISOString().split('T')[0];
   const [quickBookForm, setQuickBookForm] = React.useState({
-    name: '', phone: '', address: '', date: tomorrow,
+    name: '', phone: '', address: '', suburb: '', date: tomorrow,
     service: 'standard_yard', clientType: 'one_off',
     timeSlot: 'morning', notes: '', price: '',
   });
@@ -159,12 +163,12 @@ const AdminDashboard = () => {
   };
 
   const handleQuickBook = async () => {
-    if (!quickBookForm.name.trim() || !quickBookForm.address.trim() || !quickBookForm.date) {
-      toast.error('Name, address, and date are required.');
+    if (!quickBookForm.name.trim() || !quickBookForm.address.trim() || !quickBookForm.suburb.trim() || !quickBookForm.date) {
+      toast.error('Name, address, suburb and date are required.');
       return;
     }
     const bookedPrice = parseFloat(quickBookForm.price) || 0;
-    if (bookedPrice === 0) {
+    if (bookedPrice <= 0) {
       toast.error('Price cannot be $0. Select a service to auto-calculate or enter a manual price.');
       return;
     }
@@ -173,64 +177,40 @@ const AdminDashboard = () => {
       return;
     }
     setIsBooking(true);
+    setQuickSlotConflict(null);
     try {
       const priceResult = calculateBookingPrice(quickBookForm.service, quickBookForm.clientType, settings?.pricing);
       const priceAdjusted = quickBookPriceOverride && Math.abs(bookedPrice - quickBookAutoPrice) > 0.01;
 
-      const bookingTimeout = new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error('Connection timed out. Booking may still be saved — check Jobs Dashboard.')), 12000)
-      );
-      const newJobId = await Promise.race([addJob({
-        clientId: 'admin_walk_in_' + Date.now(),
-        clientName: quickBookForm.name,
-        customerName: quickBookForm.name,
-        name: quickBookForm.name,
-        clientPhone: quickBookForm.phone,
-        phone: quickBookForm.phone,
-        clientEmail: '',
-        email: '',
-        address: quickBookForm.address,
-        suburb: '',
-        status: 'scheduled',
-        scheduledDate: new Date(quickBookForm.date).getTime(),
-        preferredDate: quickBookForm.date,
-        timeSlot: quickBookForm.timeSlot as any,
-        runType: quickBookForm.timeSlot === 'morning' ? 'Morning Run' : 'Afternoon Run',
-        clientType: quickBookForm.clientType as any,
-        servicePackage: quickBookForm.service as any,
-        serviceType: quickBookForm.service,
-        service: quickBookForm.service,
-        jobType: quickBookForm.service,
-        serviceGrade: 'standard',
-        conditionFactors: { timeSinceLastMow: 'under-2-weeks', grassHeight: 'short', thickness: 'light', obstacles: 'low', urgency: 'normal' },
-        addOns: [],
-        basePrice: priceResult.calculatedBasePrice,
-        gradeAdjustment: 0,
-        conditionSurcharge: 0,
-        addOnTotal: 0,
-        urgencySurcharge: 0,
-        price: bookedPrice,
-        // Pricing provenance
-        calculatedBasePrice: priceResult.calculatedBasePrice,
-        bookedPrice,
-        pricingStatus: priceResult.pricingStatus,
-        pricingSnapshot: priceResult.snapshot || undefined,
-        priceAdjusted: priceAdjusted || undefined,
-        priceAdjustedReason: priceAdjusted ? quickBookAdjustReason.trim() : undefined,
-        billingType: 'standard',
-        recurringSchedule: 'one-off',
-        description: quickBookForm.notes.trim() || 'Walk-in / phone booking taken by admin.',
-        source: 'admin_quick_book',
-      } as any), bookingTimeout]);
+      if (!user || user.isAnonymous) throw new Error('Sign in again before booking.');
+      const pricingSnapshot = priceAdjusted || quickBookPriceOverride ? undefined : priceResult.snapshot;
+      const newJobId=await submitManualBooking(await user.getIdToken(),{
+        date:quickBookForm.date,timeSlot:quickBookForm.timeSlot,
+        oneOffClient:{
+          name:quickBookForm.name,phone:quickBookForm.phone,email:'',
+          address:quickBookForm.address,suburb:quickBookForm.suburb,
+        },
+        job:{
+          clientType:quickBookForm.clientType,servicePackage:quickBookForm.service,serviceGrade:'standard',
+          conditionFactors:{timeSinceLastMow:'under-2-weeks',grassHeight:'short',thickness:'light',obstacles:'low',urgency:'normal'},
+          addOns:[],basePrice:priceResult.calculatedBasePrice,gradeAdjustment:0,conditionSurcharge:0,
+          addOnTotal:0,urgencySurcharge:0,price:bookedPrice,manualOverride:quickBookPriceOverride,
+          calculatedBasePrice:priceResult.calculatedBasePrice,priceAdjusted,
+          priceAdjustedReason:priceAdjusted ? quickBookAdjustReason.trim() : undefined,
+          pricingSnapshot:pricingSnapshot||undefined,billingType:'standard',recurringSchedule:'one-off',
+          description:'Walk-in / phone booking taken by admin.',notes:quickBookForm.notes.trim(),
+        },
+      },quickBookingAttempt);
       toast.success(`Booking created for ${quickBookForm.name}! Job ID: ${newJobId}`);
       console.info('[AdminDashboard] Quick-book write confirmed. Job ID:', newJobId);
       setShowQuickBook(false);
       const newTomorrow = new Date(Date.now() + 86400000).toISOString().split('T')[0];
-      setQuickBookForm({ name: '', phone: '', address: '', date: newTomorrow, service: 'standard_yard', clientType: 'one_off', timeSlot: 'morning', notes: '', price: '' });
+      setQuickBookForm({ name: '', phone: '', address: '', suburb: '', date: newTomorrow, service: 'standard_yard', clientType: 'one_off', timeSlot: 'morning', notes: '', price: '' });
       setQuickBookPriceOverride(false);
       setQuickBookAdjustReason('');
     } catch (err: any) {
-      toast.error(err.message || 'Failed to create booking.');
+      if (err instanceof ManualBookingConflict) setQuickSlotConflict(err);
+      else toast.error(err.message || 'Failed to create booking.');
     } finally {
       setIsBooking(false);
     }
@@ -828,6 +808,11 @@ const AdminDashboard = () => {
               <Input value={quickBookForm.address} onChange={e => setQuickBookForm(f => ({ ...f, address: e.target.value }))} placeholder="12 Simpson Street, Mount Isa" className="mt-1 w-full h-11 text-xs" />
             </div>
 
+            <div>
+              <Label htmlFor="quick-book-suburb" className="text-[9px] font-black uppercase tracking-widest text-clay">Suburb *</Label>
+              <Input id="quick-book-suburb" value={quickBookForm.suburb} onChange={e => setQuickBookForm(f => ({ ...f, suburb:e.target.value }))} placeholder="e.g. Mount Isa" className="mt-1 w-full h-11 text-xs" />
+            </div>
+
             {/* Date + Time */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
@@ -842,6 +827,13 @@ const AdminDashboard = () => {
                 </select>
               </div>
             </div>
+
+            {quickSlotConflict && <ManualBookingSlotSuggestion conflict={quickSlotConflict} onChoose={()=>{
+              if (!quickSlotConflict.nextSlot) return;
+              const next=quickSlotConflict.nextSlot;
+              setQuickBookForm(form=>({...form,date:next.date,timeSlot:next.timeSlot}));
+              setQuickSlotConflict(null);
+            }} />}
 
             {/* Service + Client Type */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

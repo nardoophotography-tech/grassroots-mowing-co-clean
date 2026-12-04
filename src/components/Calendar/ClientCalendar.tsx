@@ -63,7 +63,9 @@ export const ClientCalendar: React.FC<ClientCalendarProps> = ({
     computeDayAvailability(date, { suburb, jobs, settings, blocks, bookingSettings });
 
   const handleDateSelect = (date: string) => {
-    onSelect(date, 'morning');
+    const availability = getAvailability(new Date(date + 'T00:00:00'));
+    if (!availability.isAvailable) return;
+    onSelect(date, availability.morning ? 'morning' : 'afternoon');
     setTimeout(() => {
       timeSelectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 100);
@@ -79,13 +81,13 @@ export const ClientCalendar: React.FC<ClientCalendarProps> = ({
             Select a Date
           </h3>
           <div className="flex gap-2">
-            <button type="button" onClick={() => setCurrentMonth(d => addMonths(d, -1))} className="p-1 hover:bg-ochre/5 rounded transition-colors">
+            <button type="button" aria-label="Previous month" onClick={() => setCurrentMonth(d => addMonths(d, -1))} className="p-1 hover:bg-ochre/5 rounded transition-colors">
               <ChevronLeft className="h-5 w-5 text-ochre" />
             </button>
-            <span className="text-sm font-bold text-charcoal min-w-[100px] text-center font-serif">
+            <span aria-live="polite" className="text-sm font-bold text-charcoal min-w-[100px] text-center font-serif">
               {format(currentMonth, 'MMMM yyyy')}
             </span>
-            <button type="button" onClick={() => setCurrentMonth(d => addMonths(d, 1))} className="p-1 hover:bg-ochre/5 rounded transition-colors">
+            <button type="button" aria-label="Next month" onClick={() => setCurrentMonth(d => addMonths(d, 1))} className="p-1 hover:bg-ochre/5 rounded transition-colors">
               <ChevronRight className="h-5 w-5 text-ochre" />
             </button>
           </div>
@@ -113,6 +115,8 @@ export const ClientCalendar: React.FC<ClientCalendarProps> = ({
               <button
                 key={i}
                 type="button"
+                aria-label={format(day, 'EEEE, d MMMM yyyy')}
+                aria-pressed={isSelected}
                 disabled={!isAvailable || isPast}
                 onClick={() => handleDateSelect(dateStr)}
                 className={cn(
@@ -161,6 +165,7 @@ export const ClientCalendar: React.FC<ClientCalendarProps> = ({
                     <button
                       key={slot}
                       type="button"
+                      aria-pressed={isSelected}
                       disabled={!isAvailable}
                       onClick={() => onSelect(selectedDate, slot)}
                       className={cn(

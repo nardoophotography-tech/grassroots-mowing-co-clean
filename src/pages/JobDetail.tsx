@@ -1,3 +1,6 @@
+import { BookQuoteForm } from '@/components/BookQuoteForm';
+import { RescheduleJobForm } from '@/components/RescheduleJobForm';
+import { isUnscheduledQuote } from '@/utils/bookingIntake';
 import * as React from 'react';
 import { createPortal } from 'react-dom';
 import { doc, updateDoc } from 'firebase/firestore';
@@ -99,6 +102,7 @@ export const JobDetail = () => {
   const [showAddOnModal, setShowAddOnModal] = React.useState(false);
   const [showApprovalModal, setShowApprovalModal] = React.useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = React.useState(false);
+  const [showReschedule, setShowReschedule] = React.useState(false);
   const [showOverrideModal, setShowOverrideModal] = React.useState(false);
   const [showOverrideConfirm, setShowOverrideConfirm] = React.useState(false);
   const [overridePrice, setOverridePrice] = React.useState<string>('');
@@ -158,6 +162,26 @@ export const JobDetail = () => {
 
   if (loading) return <div className="p-8 text-center">Loading job details...</div>;
   if (!job) return <div className="p-8 text-center">Job not found.</div>;
+  if (isUnscheduledQuote(job) && (job as typeof job & { source?: string }).source === 'website_quote_request') return (
+    <main className="max-w-xl mx-auto p-5 space-y-5">
+      <Button variant="outline" onClick={() => navigate('/jobs?filter=quoted')}>Back to quotes</Button>
+      <Card className="border-ochre/20">
+        <CardHeader><CardTitle>Quote request: {job.clientName}</CardTitle></CardHeader>
+        <CardContent className="space-y-4">
+          <Badge variant="secondary">Not booked</Badge>
+          <p>{[job.address, job.suburb].filter(Boolean).join(', ')}</p>
+          <p className="whitespace-pre-wrap">{job.notes || 'No additional work details supplied.'}</p>
+          <dl className="space-y-2">
+            <div><dt className="font-bold">Phone</dt><dd>{job.clientPhone || 'Not supplied'}</dd></div>
+            <div><dt className="font-bold">Email</dt><dd>{job.clientEmail || 'Not supplied'}</dd></div>
+          </dl>
+          <p className="text-sm text-charcoal/75">Agree on a price and time with the customer before booking.</p>
+          {profile?.role === 'admin' && authUser && <BookQuoteForm quoteId={job.id} getToken={()=>authUser.getIdToken()} onBooked={()=>navigate('/jobs')}/>}
+        </CardContent>
+      </Card>
+    </main>
+  );
+
 
   // ── Computed totals for completion panel ──
   const completionBaseAmount = parseFloat(completionAmount) || job.price || 0;
@@ -857,6 +881,20 @@ export const JobDetail = () => {
           {STAGE_LABELS[workflowStage]}
         </div>
       </div>
+
+      {authUser && (profile?.role === 'admin' || profile?.role === 'staff') &&
+        job.status === 'scheduled' && Number.isFinite(job.scheduledDate) && job.scheduledDate > 0 &&
+        (job.timeSlot === 'morning' || job.timeSlot === 'afternoon') && (
+        <div className="relative z-10" key={job.id}>
+          {showReschedule ? (
+            <RescheduleJobForm job={job} getToken={() => authUser.getIdToken()} onClose={() => setShowReschedule(false)} />
+          ) : (
+            <Button type="button" variant="outline" className="min-h-11" onClick={() => setShowReschedule(true)}>
+              <Clock className="mr-2 h-4 w-4" /> Reschedule visit
+            </Button>
+          )}
+        </div>
+      )}
 
       {job.notificationSent && (
         <div className="bg-ochre/10 border border-ochre/20 p-4 rounded-xl flex items-center gap-3 text-ochre text-sm relative z-10">

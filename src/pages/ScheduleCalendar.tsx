@@ -1,3 +1,4 @@
+import { countsForAvailability } from '@/utils/bookingIntake';
 import * as React from 'react';
 import { toast } from 'react-hot-toast';
 import {
@@ -253,7 +254,7 @@ export const ScheduleCalendar = () => {
   const jobEntries: ScheduleEntry[] = React.useMemo(
     () =>
       jobs
-        .filter((j) => j.scheduledDate && j.scheduledDate > 0 && j.status !== 'cancelled')
+        .filter((j) => countsForAvailability(j))
         .map(jobToEntry),
     [jobs]
   );

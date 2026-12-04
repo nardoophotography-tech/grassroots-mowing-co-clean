@@ -17,7 +17,6 @@ import { SUBURBS, ADD_ON_LABELS, CLIENT_TYPE_LABELS } from '@/constants';
 import { format, addDays, getDay } from 'date-fns';
 import { motion } from 'motion/react';
 import { CheckCircle2, ChevronRight, MapPin, Calendar, Users, CreditCard, DollarSign, ArrowLeft, Zap, Sparkles, Building2, ClipboardList } from 'lucide-react';
-import AppLogo from '@/components/AppLogo';
 import { AboriginalFlagBadge } from '@/components/AboriginalFlagBadge';
 import { cn } from '@/lib/utils';
 import { Mythos } from '@/lib/mythos';
@@ -28,15 +27,16 @@ import { calculateServicePrice } from '@/services/pricingEngine';
 import { calculateBookingPrice } from '@/utils/pricing';
 import { notificationService } from '@/services/notificationService';
 import { GrassRootsGuardian } from '@/components/GrassRootsGuardian';
+import { intakeFields, intakeKind, validBookingMobile } from '@/utils/bookingIntake';
 import { PaymentOptions } from '@/components/PaymentOptions';
 
 const bookingSchema = z.object({
-  name: z.string().min(2, 'Name is required'),
+  name: z.string().trim().min(1, 'Enter your first name.'),
   email: z.union([z.string().email(), z.literal('')]).optional(),
-  phone: z.string().min(8, 'Valid phone number is required'),
-  location: z.any().refine(val => val && val.verified === true, 'Please confirm your property location.'),
+  phone: z.string().trim().refine(v => !v || validBookingMobile(v), 'Enter a valid Australian mobile number.'),
+  location: z.any().optional(),
   suburb: z.string().optional(),
-  date: z.string().min(1, 'Please select a date'),
+  date: z.string().optional(),
   timeSlot: z.enum(['morning', 'afternoon']),
   runType: z.enum(['Morning Run', 'Afternoon Run', 'Flexible']),
   clientType: z.enum(['one_off', 'returning', 'premium', 'asset_management']),
@@ -58,7 +58,7 @@ const bookingSchema = z.object({
     urgency: z.enum(['normal', 'priority', 'urgent']),
   }),
   notes: z.string().optional(),
-});
+}).refine(data => Boolean(data.phone?.trim() || data.email?.trim()), {message:'Add a mobile number or email so we can contact you.', path:['phone']});
 
 type BookingFormValues = z.infer<typeof bookingSchema>;
 
@@ -79,29 +79,30 @@ export const Booking = () => {
   // Step 1 (client type selector) has been removed from the public flow.
   // All public bookings start at step 2 (customer details). clientType defaults
   // to 'one_off' unless the URL param provides an override (e.g. ?type=asset_management).
-  const [step, setStep] = React.useState(2);
+  const [step, setStep] = React.useState(1);
+  const [requestedQuote, setRequestedQuote] = React.useState(searchParams.get('package') === 'custom_quote' || searchParams.get('package') === 'large_lot_acreage');
+  const submitLock = React.useRef(false);
+  const bookingAttempt = React.useRef<{ key: string; id: string } | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
+  const [slotMessage, setSlotMessage] = React.useState('');
+  const [slotSuggestion,setSlotSuggestion] = React.useState<{date:string;timeSlot:'morning'|'afternoon'}>();
   const [paymentMethod, setPaymentMethod] = React.useState<'card' | 'cash'>('card');
   const [createdJobId, setCreatedJobId] = React.useState<string | null>(null);
 
   const [publicJobs, setPublicJobs] = React.useState<any[]>([]);
 
-  React.useEffect(() => {
-    if (!user) {
-      fetch('/api/public/job-counts')
-        .then(res => res.json())
-        .then(data => {
-          if (Array.isArray(data)) {
-            setPublicJobs(data);
-          }
-        })
-        .catch(err => console.error('[Booking] Failed to fetch public job counts:', err));
-    }
-  }, [user]);
+  const refreshPublicJobs = React.useCallback(async () => {
+    try {
+      const response=await fetch('/api/public/job-counts', {cache:'no-store'});
+      if (!response.ok) return;
+      const data=await response.json();
+      if (Array.isArray(data)) setPublicJobs(data);
+    } catch { /* the authoritative submit check still applies */ }
+  }, []);
+  React.useEffect(() => { void refreshPublicJobs(); }, [refreshPublicJobs]);
+  const effectiveJobs = publicJobs;
 
-  const effectiveJobs = user ? jobs : publicJobs;
-
-  const { register, handleSubmit, watch, setValue, formState: { errors } } = useForm<BookingFormValues>({
+  const { register, handleSubmit, watch, setValue, setError, clearErrors, trigger, formState: { errors } } = useForm<BookingFormValues>({
     resolver: zodResolver(bookingSchema) as any,
     defaultValues: {
       name: profile?.displayName || '',
@@ -136,7 +137,6 @@ export const Booking = () => {
   const watchedValues = watch();
 
   const [manualAddress, setManualAddress] = React.useState('');
-  const [accessNotes, setAccessNotes] = React.useState('');
   
   React.useEffect(() => {
     if (watchedValues.location?.address && !manualAddress) {
@@ -162,8 +162,8 @@ export const Booking = () => {
       watchedValues.clientType,
       watchedValues.serviceGrade,
       watchedValues.conditionFactors,
-      watchedValues.addOns.filter(a => a.selected),
-      'standard',
+      (watchedValues.addOns || []).filter(a => a.selected),
+      requestedQuote ? 'quote-required' : 'standard',
       watchedValues.squareFootage
     );
   };
@@ -171,42 +171,28 @@ export const Booking = () => {
   const onSubmit = async (data: BookingFormValues) => {
     const snapshot = calculateEstimate();
 
-    // Zero-dollar protection: block if price is $0 and it's not a quote-required service
-    if (!snapshot.isQuoteRequired && snapshot.total <= 0) {
-      toast.error('Could not calculate a price for this service. Please contact us to book.');
+    const kind = intakeKind(requestedQuote, data.serviceType, snapshot.isQuoteRequired);
+    if (submitLock.current || createdJobId || step !== 5) return;
+    if (kind === 'quote' && !data.notes?.trim()) {
+      setError('notes', {message:'Tell us briefly what work you need.'}, {shouldFocus:true});
       return;
     }
-
-    setIsSubmitting(true);
-    try {
-      // Use Firebase uid if available (logged-in user), otherwise a guest booking ID.
-      // Anonymous sign-in is intentionally NOT used here — it would persist a Firebase
-      // session in localStorage that would cause the "auto-login as guest" issue.
-      const currentUserId = user?.uid || profile?.uid || ('anonymous_guest_' + Date.now());
-
-      const clientPayload = {
-        name: data.name,
-        customerName: data.name,
-        clientName: data.name,
-        address: data.location?.address || '',
-        location: data.location || null,
-        phone: data.phone,
-        clientPhone: data.phone,
-        email: data.email,
-        clientEmail: data.email,
-        suburb: data.suburb || '',
-        clientType: data.clientType,
-        agencyName: data.agencyName ?? null,
-        notes: "Lead from website booking. Reference: " + currentUserId
-      };
-      
-      console.log('[Booking] Upserting Client Identity Context...');
-      if (addClient) {
-        console.warn('[Booking] Public addClient skipped. Client details are stored on job record.');
+    if (kind === 'booking') {
+      if (!data.location?.verified) {
+        setStep(2);
+        return;
+      }
+      if (!bookingsOpen || !data.date || snapshot.total <= 0 || !settings) {
+        toast.error('Choose an available service date and package.');
+        return;
       }
 
-      console.log('[Booking] Public client write disabled safely. Client details will be stored on the job record.');
-
+    }
+    submitLock.current = true;
+    setIsSubmitting(true);
+    try {
+      const currentUserId = user?.uid || profile?.uid || ('anonymous_guest_' + Date.now());
+      const intake = intakeFields(kind, data.date, data.timeSlot);
       const jobData: any = {
         clientId: currentUserId,
         customerName: data.name,
@@ -216,14 +202,11 @@ export const Booking = () => {
         phone: data.phone,
         clientEmail: data.email,
         email: data.email,
-        address: data.location?.address || '',
-        location: data.location || null,
+        address: kind === 'booking' ? data.location?.address || '' : '',
+        location: kind === 'booking' ? data.location || null : null,
         suburb: data.suburb || '',
-        status: "scheduled",
-        scheduledDate: new Date(data.date).getTime(),
-        preferredDate: data.date,
-        timeSlot: data.timeSlot,
-        runType: data.runType, 
+        ...intake,
+        ...(kind === 'booking' ? { preferredDate: data.date, runType: data.runType } : {}),
         clientType: data.clientType,
         servicePackage: (data.serviceType || 'standard_yard') as any,
         serviceType: data.serviceType,
@@ -238,53 +221,88 @@ export const Booking = () => {
         conditionSurcharge: snapshot.conditionSurcharge,
         addOnTotal: snapshot.addOnTotal,
         urgencySurcharge: snapshot.urgencySurcharge,
-        price: snapshot.total,
+        price: kind === 'quote' ? 0 : snapshot.total,
         squareFootage: data.squareFootage,
         pricingSnapshot: {
           ...snapshot,
           squareFootage: data.squareFootage,
           addOns: snapshot.addOns.map(a => ({ id: a.id, name: a.name, price: a.price, selected: true }))
         },
-        billingType: (snapshot.isQuoteRequired ? 'quote-required' : 'standard') as any,
         recurringSchedule: 'one-off' as any,
-        description: `Website Booking: ${snapshot.packageName}`,
+        description: `${kind === 'quote' ? 'Website Quote Request' : 'Website Booking'}: ${snapshot.packageName}`,
         notes: data.notes || '',
-        paymentStatus: (snapshot.isQuoteRequired ? 'unpaid' : 'pending') as any,
-        source: "website_booking",
         createdAt: Date.now(),
         updatedAt: Date.now()
       };
 
-      console.log('[Booking] Committing clean transactional record entry...');
-      const jobId = await addJob(jobData);
-      if (!jobId) throw new Error('Database pipeline refused transaction. Verify connection parameters.');
+      let jobId: string;
+      let replayed=false;
+      if (kind === 'quote') {
+        jobId = await addJob(jobData, {notify:false});
+      } else {
+        const request = {
+          date:data.date,timeSlot:data.timeSlot,suburb:data.suburb?.trim()||'',
+          address:data.location.address,name:data.name,phone:data.phone,email:data.email||'',
+          clientType:data.clientType,servicePackage:data.serviceType,serviceGrade:data.serviceGrade,
+          squareFootage:data.squareFootage||0,conditionFactors:data.conditionFactors,
+          addOnIds:data.addOns.filter(a=>a.selected).map(a=>a.id),
+          expectedPriceCents:Math.round(snapshot.total*100),
+        };
+        const key=JSON.stringify(request);
+        if (bookingAttempt.current?.key !== key) bookingAttempt.current={key,id:crypto.randomUUID()};
+        const token=user && !user.isAnonymous ? await user.getIdToken() : '';
+        const response=await fetch('/api/public/bookings',{
+          method:'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},
+          body:JSON.stringify({...request,requestId:bookingAttempt.current.id}),
+        });
+        const result=await response.json().catch(()=>({}));
+        if (!response.ok || typeof result.jobId!=='string') {
+          if (result.code==='SLOT_TAKEN') {
+            void refreshPublicJobs();
+            setValue('date',undefined);
+            setSlotMessage('That time is no longer available. Choose another time.');
+            setSlotSuggestion(result.nextSlot);
+            setStep(4);
+            return;
+          }
+          throw new Error(result.error || 'We couldn’t verify the booking. Try the same details again to check it.');
+        }
+        jobId=result.jobId;
+        replayed=Boolean(result.replayed);
+      }
+      if (!jobId) throw new Error('Could not verify that your request was saved.');
 
       setCreatedJobId(jobId);
 
       try {
         await notificationService.notifyRole(
           'admin', 
-          'New Deployment Authorized', 
+          kind === 'quote' ? 'New Quote Request' : 'New Booking',
           `${data.name} in ${data.suburb}. Scope: ${snapshot.packageName}.`,
           `/jobs/${jobId}`,
           'success'
         );
 
-        const stage = (snapshot.isQuoteRequired ? 'lead-captured' : 'booking-created');
-        await notificationService.triggerNotification(stage as any, { ...jobData, id: jobId } as any);
+
       } catch (err) {
         console.warn("[Booking] Notification engine skipped safely:", err);
       }
 
-      if (!snapshot.isQuoteRequired && (data.clientType === 'one_off')) {
+      if (kind === 'quote') {
+        navigate(`/booking-success?kind=quote&jobId=${encodeURIComponent(jobId)}`, {state:{receipt:{id:jobId,kind:'quote'}}});
+        return;
+      }
+      if (!replayed) void notificationService.triggerNotification('booking-confirmed', { ...jobData, id: jobId }).catch(err => console.warn('[Booking] Confirmation unavailable', err));
+      if (data.clientType === 'one_off') {
          setStep(6);
       } else {
-        navigate(`/booking-success?jobId=${jobId}`);
+        navigate(`/booking-success?jobId=${encodeURIComponent(jobId)}`, {state:{receipt:{id:jobId,kind:'booking'}}});
       }
     } catch (error: any) {
       console.error('Booking Process Error:', error);
       toast.error(error.message || 'The booking system encountered an operational hurdle.');
     } finally {
+      submitLock.current = false;
       setIsSubmitting(false);
     }
   };
@@ -340,7 +358,7 @@ export const Booking = () => {
         });
 
         if (!response.ok) throw new Error('Failed to confirm cash payment.');
-        navigate(`/booking-success?jobId=${createdJobId}`); 
+        navigate(`/booking-success?jobId=${encodeURIComponent(createdJobId!)}`, {state:{receipt:{id:createdJobId,kind:'booking'}}});
       }
     } catch (err: any) {
       toast.error(err.message);
@@ -360,6 +378,13 @@ export const Booking = () => {
   };
 
   const nextStep = () => setStep(s => s + 1);
+  const isQuote = intakeKind(requestedQuote, watchedValues.serviceType, calculateEstimate().isQuoteRequired) === 'quote';
+  const choosePath = (quote: boolean) => {
+    setRequestedQuote(quote);
+    if (quote) setValue('serviceType', 'custom_quote');
+    else if (watchedValues.serviceType === 'custom_quote') setValue('serviceType', 'standard_yard');
+    setStep(2);
+  };
 
   return (
     <div className="min-h-screen bg-background pb-32 relative overflow-hidden">
@@ -369,36 +394,75 @@ export const Booking = () => {
         <GrassRootsGuardian size={250} />
       </div>
 
-      <div className="bg-charcoal text-white py-14 px-6 mb-12 relative overflow-hidden">
-        <div className="max-w-xl mx-auto relative z-10">
-          <div className="flex justify-between items-center mb-10">
-            <div className="flex items-center gap-3">
-              <Button variant="ghost" size="sm" onClick={() => navigate('/')} className="text-white hover:bg-white/10 h-10 w-10 rounded-full border border-white/20 p-0 flex items-center justify-center">
-                <ArrowLeft className="h-4 w-4" />
-              </Button>
-            </div>
-            <AppLogo className="h-10 w-auto" textClassName="text-white" />
-          </div>
-
-          <div className="text-center">
-            <h1 className="text-4xl font-black mb-2 tracking-tight italic uppercase">Book Your Mow</h1>
-            <p className="text-primary font-black mb-2 uppercase tracking-[0.3em] text-[10px]">{settings?.serviceLocation || 'Mount Isa'} Local Service</p>
-            <div className="flex items-center justify-center gap-2 mt-3">
+      <header className={cn('bg-charcoal text-white relative overflow-hidden', step === 1 ? 'pb-10 pt-5' : 'pb-7 pt-4')}>
+        {step === 1 && (
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0"
+            style={{ background: 'linear-gradient(90deg, rgba(12,10,9,.84) 0%, rgba(12,10,9,.73) 38%, rgba(12,10,9,.38) 66%, rgba(12,10,9,.17) 100%), linear-gradient(0deg, rgba(12,10,9,.50), transparent 45%)' }} />
+        )}
+        <div className="max-w-5xl mx-auto px-5 sm:px-8 relative">
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,43%)] items-center gap-x-1 sm:gap-x-5">
+            <div className="min-w-0">
+            <Button variant="ghost" size="sm"
+              aria-label={step === 1 || step === 6 ? 'Back to GrassRoots home' : 'Back one step'}
+              onClick={() => {
+                if (step === 1) navigate('/');
+                else if (step === 5) setStep(requestedQuote ? 2 : isQuote ? 3 : 4);
+                else if (step === 6) navigate('/');
+                else setStep(step - 1);
+              }}
+              className="text-white hover:bg-white/10 h-11 w-11 rounded-full border border-white/25 p-0">
+              <ArrowLeft className="h-5 w-5" />
+            </Button>
+          <div className={step === 1 ? 'mt-5 sm:mt-7' : 'mt-3 sm:mt-4'}>
+            <p className="text-amber-200 font-bold uppercase tracking-[.17em] text-[11px] mb-2">Mount Isa, Queensland</p>
+            <h1 className={cn('font-serif text-white font-bold tracking-tight leading-tight max-w-2xl',step === 1 ? 'text-[2.25rem] sm:text-5xl' : 'text-2xl sm:text-3xl')}>
+              {step === 1 ? 'Lawn mowing & yard care' : requestedQuote || (step === 5 && isQuote) ? 'Request a quote' : 'Book your lawn care'}
+            </h1>
+            {step === 1 && <div className="mt-3 flex items-center gap-2 text-sm text-white/90">
               <AboriginalFlagBadge height={14} />
-              <span className="text-[8px] font-black uppercase tracking-[0.25em] italic" style={{ color: 'var(--color-yellow-ochre)' }}>Aboriginal-led • Respect for Country</span>
+              <span>Local, Aboriginal-led lawn and yard care</span>
+            </div>}
+          </div>
             </div>
+            <img
+              src="/logo-new-transparent.png"
+              alt="GrassRoots Mowing Co."
+              data-testid="booking-brand-logo"
+              className="block w-full max-w-[164px] sm:max-w-[200px] lg:max-w-[228px] h-auto object-contain justify-self-end"
+              width={1450}
+              height={1085}
+            />
           </div>
         </div>
-      </div>
+      </header>
 
-      <div className="max-w-xl mx-auto px-4 relative z-10 mt-12 grid grid-cols-3 gap-4 mb-4">
-        <ImagePlaceholder src="/cultural/sun-rock-original.jpg" height={120} label="Community" className="[&_img]:object-left" />
-        <ImagePlaceholder src="/cultural/sun-rock-original.jpg" height={120} label="Reliable" className="[&_img]:object-center" />
-        <ImagePlaceholder src="/cultural/sun-rock-original.jpg" height={120} label="Local" className="[&_img]:object-right" />
-      </div>
+      <div className={cn('mx-auto px-4 sm:px-6 relative z-10',step === 1 ? 'max-w-5xl -mt-4' : 'max-w-xl mt-5')}>
+        {step > 1 && step < 6 && (
+          <nav aria-label="Booking progress" className="mb-4 text-sm font-semibold text-charcoal/80">
+            {requestedQuote ? (step === 2 ? 'Step 1 of 2 · Your details' : 'Step 2 of 2 · Review your request') :
+              (step === 2 ? 'Your details' : step === 3 ? 'Choose a service' : step === 4 ? 'Pick a time' : isQuote ? 'Review your request' : 'Review your booking')}
+          </nav>
+        )}
+        <form noValidate onSubmit={handleSubmit(onSubmit as any, onInvalid)}>
+          {step === 1 && (
+            <section aria-label="Choose a service path" className="grid gap-3 sm:grid-cols-2">
+              <button type="button" onClick={() => choosePath(false)}
+                className="group flex flex-col gap-3 rounded-2xl border border-primary/20 bg-white px-5 py-5 text-left shadow-sm hover:border-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:p-6">
+                <Calendar className="h-6 w-6 text-primary" aria-hidden="true" />
+                <span className="text-xl font-bold text-charcoal">Book a standard mow</span>
+                <span className="text-sm leading-relaxed text-charcoal/80">For everyday lawn mowing. Choose an available time and see the price before you confirm.</span>
+                <span className="mt-auto font-bold text-primary flex items-center gap-2">Start booking <ChevronRight className="h-4 w-4" aria-hidden="true" /></span>
+              </button>
+              <button type="button" onClick={() => choosePath(true)}
+                className="group flex flex-col gap-3 rounded-2xl border border-ochre/35 bg-white px-5 py-5 text-left shadow-sm hover:border-ochre focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:p-6">
+                <ClipboardList className="h-6 w-6 text-primary" aria-hidden="true" />
+                <span className="text-xl font-bold text-charcoal">Request a quote</span>
+                <span className="text-sm leading-relaxed text-charcoal/80">For acreage, heavy clean-ups or custom work. Tell us what you need. No date or payment needed.</span>
+                <span className="mt-auto font-bold text-primary flex items-center gap-2">Start quote request <ChevronRight className="h-4 w-4" aria-hidden="true" /></span>
+              </button>
+            </section>
+          )}
 
-      <div className="max-w-xl mx-auto px-4 relative z-10">
-        <form onSubmit={handleSubmit(onSubmit as any, onInvalid)}>
           {step === 2 && (
             <Card className="border-border shadow-premium rounded-[32px] overflow-hidden bg-surface/80 backdrop-blur-sm">
               <CardHeader className="bg-primary/5 py-4 border-b border-border">
@@ -408,62 +472,71 @@ export const Booking = () => {
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-4 pt-4 px-4 pb-6">
+                <p className="text-sm text-charcoal/80">Give us a mobile number or email. You don’t need both.</p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1">
-                    <Label className="text-clay/50 font-black uppercase text-[8px] tracking-[0.2em] italic">Full Name</Label>
-                    <Input {...register('name')} className="w-full h-11 text-xs font-bold rounded-xl" placeholder="John Doe" />
+                    <Label htmlFor="intake-name" className="text-charcoal/80 font-black uppercase text-[8px] tracking-[0.2em] italic">First name</Label>
+                    <Input id="intake-name" autoComplete="given-name" aria-invalid={!!errors.name} aria-describedby={errors.name ? 'intake-name-error' : undefined} {...register('name')} className="w-full h-11 text-xs font-bold rounded-xl" placeholder="e.g. Alex" />
+                  {errors.name?.message && <p id="intake-name-error" role="alert" className="text-sm text-deep-red">{errors.name.message}</p>}
                   </div>
                   <div className="space-y-1">
-                    <Label className="text-clay/50 font-black uppercase text-[8px] tracking-[0.2em] italic">Mobile</Label>
-                    <Input {...register('phone')} className="w-full h-11 text-xs font-bold rounded-xl" placeholder="0400..." />
+                    <Label htmlFor="intake-phone" className="text-charcoal/80 font-black uppercase text-[8px] tracking-[0.2em] italic">Mobile</Label>
+                    <Input id="intake-phone" type="tel" autoComplete="tel" aria-invalid={!!errors.phone} aria-describedby={errors.phone ? 'intake-phone-error' : undefined} {...register('phone')} className="w-full h-11 text-xs font-bold rounded-xl" placeholder="0400..." />
+                  {errors.phone?.message && <p id="intake-phone-error" role="alert" className="text-sm text-deep-red">{errors.phone.message}</p>}
                   </div>
                 </div>
                 <div className="space-y-1">
-                  <Label className="text-clay/50 font-black uppercase text-[8px] tracking-[0.2em] italic">Email</Label>
-                  <Input {...register('email')} className="w-full h-11 text-xs font-bold rounded-xl" placeholder="email@region.co" />
+                  <Label htmlFor="intake-email" className="text-charcoal/80 font-black uppercase text-[8px] tracking-[0.2em] italic">Email</Label>
+                  <Input id="intake-email" type="email" autoComplete="email" aria-invalid={!!errors.email} aria-describedby={errors.email ? 'intake-email-error' : undefined} {...register('email')} className="w-full h-11 text-xs font-bold rounded-xl" placeholder="email@region.co" />
+                  {errors.email?.message && <p id="intake-email-error" role="alert" className="text-sm text-deep-red">{errors.email.message}</p>}
                 </div>
                 
                 <div className="space-y-3 pt-2">
-                  <div className="space-y-1">
-                    <Label className="text-clay/50 font-black uppercase text-[8px] tracking-[0.2em] italic">Property address</Label>
-                    <Input value={manualAddress} onChange={(e) => setManualAddress(e.target.value)} className="w-full h-11 text-xs font-bold rounded-xl" placeholder="e.g. 12 Simpson Street" />
-                  </div>
+                  {!requestedQuote && <div className="space-y-1">
+                    <Label htmlFor="intake-address" className="text-charcoal/80 font-black uppercase text-[8px] tracking-[0.2em] italic">Property address</Label>
+                    <Input id="intake-address" autoComplete="street-address" value={manualAddress} onChange={(e) => setManualAddress(e.target.value)} className="w-full h-11 text-xs font-bold rounded-xl" placeholder="e.g. 12 Simpson Street" aria-invalid={!!errors.location} aria-describedby={errors.location ? 'intake-address-error' : undefined} />
+                    {errors.location?.message && <p id="intake-address-error" role="alert" className="text-sm text-deep-red">{String(errors.location.message)}</p>}
+                  </div>}
 
                   <div className="space-y-1">
-                    <Label className="text-clay/50 font-black uppercase text-[8px] tracking-[0.2em] italic">Suburb</Label>
-                    <Input {...register('suburb')} className="w-full h-11 text-xs font-bold rounded-xl" placeholder="e.g. Mount Isa" />
+                    <Label htmlFor="intake-suburb" className="text-charcoal/80 font-black uppercase text-[8px] tracking-[0.2em] italic">Suburb</Label>
+                    <Input id="intake-suburb" aria-invalid={!!errors.suburb} aria-describedby={errors.suburb ? 'intake-suburb-error' : undefined} {...register('suburb')} className="w-full h-11 text-xs font-bold rounded-xl" placeholder="e.g. Mount Isa" />
+                  {errors.suburb?.message && <p id="intake-suburb-error" role="alert" className="text-sm text-deep-red">{errors.suburb.message}</p>}
                   </div>
 
-                  <div className="space-y-1">
-                    <Label className="text-clay/50 font-black uppercase text-[8px] tracking-[0.2em] italic">Access notes (optional)</Label>
-                    <Textarea value={accessNotes} onChange={(e) => setAccessNotes(e.target.value)} className="text-xs rounded-xl min-h-[60px]" placeholder="Gate codes, Best entry etc..." />
-                  </div>
+
                 </div>
 
                 <Button
                   type="button"
-                  onClick={() => {
+                  onClick={async () => {
+                    clearErrors(['location', 'suburb']);
                     const addr = manualAddress.trim();
                     const sub = (watchedValues.suburb || '').trim();
-                    if (!watchedValues.name?.trim() || !watchedValues.phone?.trim()) {
-                      toast.error('Please enter your name and mobile first.');
+                    const contactsOK = await trigger(['name','phone','email'], {shouldFocus:true});
+                    if (!contactsOK) return;
+                    if (!sub) {
+                      setError('suburb', {message:'Enter the suburb.'}, {shouldFocus:true});
                       return;
                     }
-                    if (!addr || !sub) { toast.error('Address and Suburb fields required.'); return; }
-                    setValue('location', { latitude: 0, longitude: 0, address: addr, accuracy: 0, source: 'pin', verified: true }, { shouldValidate: true });
+                    if (!requestedQuote && !addr) {
+                      setError('location', {message:'Enter the service address.'});
+                      document.getElementById('intake-address')?.focus();
+                      return;
+                    }
+                    setValue('location', requestedQuote ? undefined : {latitude:0,longitude:0,address:addr,accuracy:0,source:'pin',verified:true});
                     setValue('suburb', sub);
-                    if (accessNotes.trim()) setValue('notes', accessNotes.trim());
-                    nextStep();
+                    setStep(requestedQuote ? 5 : 3);
                   }}
                   className="w-full bg-primary hover:bg-primary-hover text-white h-12 rounded-full font-black uppercase tracking-[0.2em] text-[10px]"
                 >
-                  Confirm Location <ChevronRight className="h-4 w-4 ml-1" />
+                  Continue <ChevronRight className="h-4 w-4 ml-1" />
                 </Button>
               </CardContent>
             </Card>
           )}
 
-          {step === 3 && (
+          {step === 4 && (
             <Card className="border-border shadow-premium rounded-[32px] overflow-hidden bg-surface/80 backdrop-blur-sm">
               <CardHeader className="bg-primary/5 py-4 border-b border-border">
                 <CardTitle className="flex items-center gap-2 font-black text-charcoal uppercase tracking-tight italic text-sm">
@@ -472,6 +545,17 @@ export const Booking = () => {
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-4 pt-4 px-4 pb-6">
+                {slotMessage && <p role="alert" className="rounded-xl bg-ochre/10 p-3 text-sm text-charcoal">{slotMessage}</p>}
+                {slotSuggestion && <div className="rounded-xl border p-3 space-y-2">
+                  <p className="text-sm font-semibold">Next available: {format(new Date(slotSuggestion.date+'T12:00:00'),'EEE d MMM')}, {slotSuggestion.timeSlot}</p>
+                  <Button type="button" variant="outline" onClick={()=>{
+                    setValue('date',slotSuggestion.date);
+                    setValue('timeSlot',slotSuggestion.timeSlot);
+                    setValue('runType',slotSuggestion.timeSlot==='morning'?'Morning Run':'Afternoon Run');
+                    setSlotMessage('');setSlotSuggestion(undefined);
+                    setStep(5);
+                  }}>Review this time</Button>
+                </div>}
                 <ClientCalendar
                   suburb={watchedValues.suburb}
                   jobs={effectiveJobs}
@@ -481,6 +565,7 @@ export const Booking = () => {
                   blocks={blocks}
                   bookingSettings={bookingSettings}
                   onSelect={(date, slot) => {
+                    setSlotMessage('');setSlotSuggestion(undefined);
                     setValue('date', date);
                     setValue('timeSlot', slot);
                     // Keep runType in sync so jobs save under the correct run
@@ -488,13 +573,13 @@ export const Booking = () => {
                   }}
                 />
                 <Button type="button" onClick={nextStep} disabled={!watchedValues.date} className="w-full bg-primary h-12 rounded-full font-black uppercase tracking-widest text-[10px] shadow-premium">
-                  Select Service Profile <ChevronRight className="h-4 w-4 ml-1" />
+                  Review & Confirm <ChevronRight className="h-4 w-4 ml-1" />
                 </Button>
               </CardContent>
             </Card>
           )}
 
-          {step === 4 && (
+          {step === 3 && (
             <Card className="border-border shadow-premium rounded-[32px] overflow-hidden bg-surface/80 backdrop-blur-sm">
               <CardHeader className="bg-primary/5 py-4 border-b border-border">
                 <CardTitle className="flex items-center gap-2 font-black text-charcoal uppercase tracking-tight italic text-sm">
@@ -557,11 +642,14 @@ export const Booking = () => {
 
                 <Button 
                   type="button" 
-                  onClick={nextStep} 
+                  onClick={() => {
+                    if (isQuote) setValue('date', undefined);
+                    setStep(isQuote ? 5 : 4);
+                  }}
                   disabled={!watchedValues.serviceType}
                   className="w-full bg-primary h-12 rounded-full font-black uppercase tracking-widest text-[10px] shadow-premium disabled:opacity-50"
                 >
-                  {watchedValues.serviceType === 'custom_quote' ? 'REQUEST A QUOTE' : 'Review & Confirm'} <ChevronRight className="h-4 w-4 ml-1" />
+                  {isQuote ? 'Review Quote Request' : 'Choose a Time'} <ChevronRight className="h-4 w-4 ml-1" />
                 </Button>
               </CardContent>
             </Card>
@@ -572,7 +660,7 @@ export const Booking = () => {
               <CardHeader className="bg-primary/5 py-4 border-b border-border">
                 <CardTitle className="flex items-center gap-2 font-black text-charcoal uppercase tracking-tight italic text-sm">
                   <CheckCircle2 size={16} className="text-primary" />
-                  Price Summary
+                  {isQuote ? 'Review Quote Request' : 'Price Summary'}
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-4 pt-4 px-4 pb-6">
@@ -594,11 +682,11 @@ export const Booking = () => {
                         </div>
                       </div>
                       <div className="flex justify-between text-[9px] font-bold text-clay uppercase italic">
-                        <span>Date</span>
-                        <span className="text-charcoal">{watchedValues.date ? new Date(watchedValues.date).toLocaleDateString('en-AU', { day: 'numeric', month: 'long', year: 'numeric' }) : '—'}</span>
+                        <span>{isQuote ? 'Booking' : 'Date'}</span>
+                        <span className="text-charcoal">{isQuote ? 'No time reserved' : watchedValues.date ? new Date(watchedValues.date).toLocaleDateString('en-AU', { day: 'numeric', month: 'long', year: 'numeric' }) : '—'}</span>
                       </div>
                       <div className="border-t border-border/40 pt-2">
-                        {est.isQuoteRequired ? (
+                        {isQuote ? (
                           <div className="flex justify-between items-center">
                             <span className="text-[10px] font-black text-primary uppercase tracking-[0.2em] italic">Custom Quote</span>
                             <span className="text-sm font-black text-clay italic">We'll be in touch</span>
@@ -623,10 +711,15 @@ export const Booking = () => {
                     </div>
                   );
                 })()}
-                {!bookingsOpen ? (
+                {isQuote && <div className="space-y-2">
+                  <Label htmlFor="quote-notes">What work do you need?</Label>
+                  <Textarea id="quote-notes" {...register('notes')} aria-invalid={!!errors.notes} aria-describedby={errors.notes ? 'intake-notes-error' : undefined} placeholder="For example: acreage mowing, heavy clean-up, or green-waste removal" />
+                  {errors.notes?.message && <p id="intake-notes-error" role="alert" className="text-sm text-deep-red">{errors.notes.message}</p>}
+                </div>}
+                {!isQuote && !bookingsOpen ? (
                   <div className="w-full rounded-2xl bg-ochre/10 border border-ochre/30 p-4 text-center">
                     <p className="text-[11px] font-black text-ochre uppercase tracking-[0.15em] italic">
-                      Online bookings open Friday 26 June 2026.
+                      Online bookings open {bookingSettings?.bookingIntakeOpenDate ?? '2026-06-26'}.
                     </p>
                     <p className="text-[10px] text-clay/70 mt-1">
                       You can view the form now, but bookings cannot be submitted yet.
@@ -636,11 +729,11 @@ export const Booking = () => {
                   <Button type="submit" className="w-full bg-secondary hover:bg-secondary-hover text-white h-14 rounded-full font-black uppercase tracking-[0.2em] text-[11px] shadow-premium italic" isLoading={isSubmitting}>
                     {(() => {
                       const est = calculateEstimate();
-                      return est.isQuoteRequired ? "Request A Quote" : "Confirm Booking";
+                      return isQuote ? "Send Quote Request" : "Confirm Booking";
                     })()} 
                     {(() => {
                       const est = calculateEstimate();
-                      return !est.isQuoteRequired && <Zap size={16} className="ml-2" />;
+                      return !isQuote && <Zap size={16} className="ml-2" />;
                     })()}
                   </Button>
                 )}
@@ -669,8 +762,8 @@ export const Booking = () => {
                      <span className="text-[10px] font-black uppercase tracking-tight italic">ONLINE CARD</span>
                    </button>
                 </div>
-                <Button onClick={handlePaymentSelection} isLoading={isSubmitting} className="w-full bg-secondary h-14 rounded-full font-black uppercase tracking-[0.2em] text-[11px] mt-6 italic">
-                   CONFIRM PAYMENT
+                <Button type="button" onClick={handlePaymentSelection} isLoading={isSubmitting} className="w-full bg-secondary h-14 rounded-full font-black uppercase tracking-[0.2em] text-[11px] mt-6 italic">
+                   {paymentMethod === 'cash' ? 'Confirm pay on arrival' : 'Continue to card payment'}
                 </Button>
               </CardContent>
             </Card>

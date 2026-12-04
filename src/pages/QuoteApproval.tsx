@@ -1,3 +1,4 @@
+import { isUnscheduledQuote } from '@/utils/bookingIntake';
 import * as React from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useJob, useSettings } from '@/hooks/useFirebase';
@@ -61,10 +62,8 @@ export const QuoteApproval = () => {
       if (paymentMethod === 'cash') {
         payload.paymentMethod = 'cash';
         payload.paymentStatus = 'pending-cash';
-        payload.status = 'scheduled';
-      } else {
-        payload.status = 'scheduled';
       }
+      if (isUnscheduledQuote(job)) payload.status = 'quoted';
 
       await updateDoc(doc(db, 'jobs', jobId), payload);
 

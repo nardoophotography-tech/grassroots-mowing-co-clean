@@ -7,14 +7,16 @@ import { toast } from 'react-hot-toast';
 import { ArrowLeft, User, Phone, Mail } from 'lucide-react';
 import { GrassRootsGuardian } from '@/components/GrassRootsGuardian';
 import { GrassRootsLogo } from '@/components/GrassRootsLogo';
-import { useJobs, useClients, useSettings } from '@/hooks/useFirebase';
+import { useClients, useSettings } from '@/hooks/useFirebase';
+import { useAuth } from '@/contexts/AuthContext';
+import { submitManualBooking, ManualBookingConflict, type ManualBookingAttempt } from '@/utils/manualBookingClient';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Label } from '@/components/ui/Label';
 import { Select } from '@/components/ui/Select';
 import { Textarea } from '@/components/ui/Textarea';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
-import { PRICING_RULES, ADD_ON_LABELS, SUBURBS } from '@/constants';
+import { PRICING_RULES, ADD_ON_LABELS } from '@/constants';
 import { Mythos } from '@/lib/mythos';
 
 // ... (other imports)
@@ -23,6 +25,7 @@ import { calculateServicePrice, validateQuotePricing } from '@/services/pricingE
 import { deriveGstFromInclusive } from '@/utils/money';
 
 import { PhotoUpload } from '@/components/PhotoUpload';
+import { ManualBookingSlotSuggestion } from '@/components/ManualBookingSlotSuggestion';
 import { LocationPicker } from '@/components/LocationPicker';
 import { LocationData } from '@/types';
 
@@ -119,10 +122,12 @@ type JobFormValues = z.infer<typeof jobSchema>;
 export const NewJob = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { addJob } = useJobs();
-  const { clients, loading: clientsLoading, addClient } = useClients();
+  const { user } = useAuth();
+  const bookingAttempt = React.useRef<ManualBookingAttempt|null>(null);
+  const { clients, loading: clientsLoading } = useClients();
   const { settings, loading: settingsLoading } = useSettings();
   const [isSubmitting, setIsSubmitting] = React.useState(false);
+  const [slotConflict,setSlotConflict]=React.useState<ManualBookingConflict|null>(null);
 
   const initialClientId = (location.state as any)?.clientId;
 
@@ -232,7 +237,7 @@ export const NewJob = () => {
   const totalPrice = pricingSnapshot.total;
 
   const onSubmit = async (data: JobFormValues) => {
-    Mythos.log("SUBMIT_START", "New Job Payload Pre-Processing", data);
+    Mythos.log("SUBMIT_START", "New Job submission");
     
     // 1. Centralized Pricing Validation
     const validation = validateQuotePricing(pricingSnapshot);
@@ -243,43 +248,11 @@ export const NewJob = () => {
     }
 
     setIsSubmitting(true);
+    setSlotConflict(null);
     try {
-      let finalClientId = data.clientId;
-      let finalClientName = '';
-      let finalClientPhone = '';
-      let finalAddress = '';
-      let finalClientEmail = '';
-      let finalLocation = data.location;
-
-      if (data.clientType !== 'one_off') {
-        const client = clients.find(c => c.id === data.clientId);
-        if (!client) throw new Error('Client not found');
-        finalClientName = client.name;
-        finalClientPhone = client.phone;
-        finalAddress = client.address;
-        finalClientEmail = client.email || '';
-        finalLocation = client.location || null;
-      } else {
-        // One-off checks
-        if (!data.manualClientName) throw new Error("Client name is required");
-        finalClientName = data.manualClientName;
-        finalClientPhone = data.manualClientPhone || '';
-        finalAddress = data.location?.address || '';
-        finalClientEmail = data.manualClientEmail || ''; 
-        finalLocation = data.location || null;
-      }
-
+      if (!user || user.isAnonymous) throw new Error('Sign in again before booking.');
       const jobData = {
-        clientId: finalClientId || '',
-        clientName: finalClientName,
-        clientPhone: finalClientPhone,
-        clientEmail: finalClientEmail,
-        address: finalAddress,
-        location: finalLocation,
-        suburb: data.suburb || '',
-        status: 'scheduled',
-        scheduledDate: new Date(data.scheduledDate).getTime(),
-        timeSlot: data.timeSlot,
+        ...(data.clientType!=='one_off' ? {clientId:data.clientId} : {}),
         clientType: data.clientType,
         servicePackage: data.servicePackage || 'standard_yard',
         serviceGrade: data.serviceGrade,
@@ -305,29 +278,19 @@ export const NewJob = () => {
         photos: data.photos || [],
       };
 
-      if (data.clientType === 'one_off') {
-        const newClientId = await addClient({
-          name: finalClientName,
-          phone: finalClientPhone,
-          address: finalAddress,
-          location: data.location,
-          suburb: data.suburb || '',
-          clientType: 'one_off',
-          email: finalClientEmail,
-          notes: 'One-off client created during job entry.',
-        });
-        if (!newClientId) throw new Error('Failed to create casual client');
-        jobData.clientId = newClientId;
-      }
-
-      console.log("[NewJob] Submitting Job to Firebase...", jobData);
-      await addJob(jobData as any);
+      const oneOffClient=data.clientType==='one_off' ? {
+        name:data.manualClientName,phone:data.manualClientPhone,email:data.manualClientEmail || '',
+        address:data.location?.address,suburb:data.suburb,location:data.location,
+      } : undefined;
+      await submitManualBooking(await user.getIdToken(),{
+        date:data.scheduledDate,timeSlot:data.timeSlot,job:jobData,oneOffClient,
+      },bookingAttempt);
 
       toast.success('Job created successfully');
       navigate('/jobs');
     } catch (error: any) {
-      console.error("[NewJob] Submit Error:", error);
-      toast.error(`Failed to create job: ${error.message || 'Unknown error'}`);
+      if (error instanceof ManualBookingConflict) setSlotConflict(error);
+      else toast.error(`Failed to create job: ${error.message || 'Unknown error'}`);
     } finally {
       setIsSubmitting(false);
     }
@@ -489,10 +452,12 @@ export const NewJob = () => {
                   )}
                 </div>
 
-                {/* Suburb has been removed as per Gemini Upgrade requirements. It is auto-derived. */}
-                <div className="hidden">
-                  <Input type="hidden" {...register('suburb')} />
-                </div>
+                {watchedValues.clientType==='one_off' && (
+                  <div className="space-y-2">
+                    <Label htmlFor="job-suburb">Suburb</Label>
+                    <Input id="job-suburb" {...register('suburb')} placeholder="e.g. Mount Isa" />
+                  </div>
+                )}
 
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2">
@@ -509,6 +474,12 @@ export const NewJob = () => {
                     {errors.timeSlot && <p className="text-xs text-red-500 font-bold uppercase tracking-widest mt-1">{(errors.timeSlot as any).message}</p>}
                   </div>
                 </div>
+                {slotConflict && <ManualBookingSlotSuggestion conflict={slotConflict} onChoose={()=>{
+                  if (!slotConflict.nextSlot) return;
+                  setValue('scheduledDate',slotConflict.nextSlot.date);
+                  setValue('timeSlot',slotConflict.nextSlot.timeSlot);
+                  setSlotConflict(null);
+                }} />}
               </CardContent>
             </Card>
 
@@ -726,7 +697,7 @@ export const NewJob = () => {
               onClick={() => Mythos.button("Create Job Pressed")}
             >
               {totalPrice === 0 && (watchedValues.serviceGrade === 'extreme' || watchedValues.billingType === 'quote-required')
-                ? 'Create Job (Quote Required)'
+                ? 'Create Job (Price Required)'
                 : `Create Job`}
             </Button>
           </div>

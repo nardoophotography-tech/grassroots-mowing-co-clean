@@ -1,4 +1,7 @@
+import { registerSchedulingRoutes } from './src/server/schedulingRoutes.js';
+import { PublicBookingError, reservePublicBooking } from './src/server/publicBooking.js';
 import express from "express";
+import { countsForAvailability, isUnscheduledQuote } from "./src/utils/bookingIntake.js";
 import { createServer as createViteServer } from "vite";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -895,6 +898,31 @@ Total: $${(quoteSnapshot.total || 0).toFixed(2)}
   });
 
 
+  // Authoritative customer booking path. The slot and the job are committed together.
+  app.post('/api/public/bookings', express.json({limit:'16kb'}), async (req, res) => {
+    let uid: string | undefined;
+    const auth = req.get('Authorization');
+    if (auth) {
+      if (!auth.startsWith('Bearer ')) return res.status(401).json({code:'SIGN_IN',error:'Sign in again before booking.'});
+      try { uid=(await admin.auth().verifyIdToken(auth.slice(7))).uid; }
+      catch { return res.status(401).json({code:'SIGN_IN',error:'Sign in again before booking.'}); }
+    }
+    try {
+      const result=await reservePublicBooking(db, req.body, uid);
+      return res.status(result.replayed ? 200 : 201).json(result);
+    } catch(err) {
+      if (err instanceof PublicBookingError) {
+        const code=err.code;
+        const status=code==='NOT_READY'?503:code==='INVALID_REQUEST'?400:409;
+        return res.status(status).json({code,error:err.message,nextSlot:err.nextSlot});
+      }
+      console.error('[Public booking] Reservation failed without confirmed commit.');
+      return res.status(503).json({code:'RETRY',error:'We couldn’t verify your booking. Try the same details again to check it, or contact GrassRoots.'});
+    }
+  });
+
+  registerSchedulingRoutes(app,db,admin.auth());
+
   // Notification Route
   app.use(express.json({ limit: "50mb" }));
   app.post("/api/notify", async (req, res) => {
@@ -976,7 +1004,7 @@ Total: $${(quoteSnapshot.total || 0).toFixed(2)}
       await db.collection("jobs").doc(jobId).update({
         quoteStatus: 'approved',
         quoteApprovedAt: Date.now(),
-        status: 'scheduled',
+        ...(isUnscheduledQuote(job) ? {status:'quoted'} : {}),
         updatedAt: Date.now()
       });
 
@@ -1776,7 +1804,7 @@ Total: $${(quoteSnapshot.total || 0).toFixed(2)}
       const jobsList: { scheduledDate: number, status: string, suburb: string, timeSlot: string }[] = [];
       snapshot.docs.forEach(doc => {
         const data = doc.data();
-        if (data.status !== "cancelled" && data.scheduledDate) {
+        if (countsForAvailability(data)) {
           jobsList.push({
             scheduledDate: data.scheduledDate,
             status: data.status,
@@ -1949,8 +1977,7 @@ Total: $${(quoteSnapshot.total || 0).toFixed(2)}
       } else if (jobId) {
          await db.collection('jobs').doc(jobId).update({
             paymentMethod: 'cash',
-            paymentStatus: 'pending-cash',
-            status: 'scheduled'
+            paymentStatus: 'pending-cash'
          });
       }
 

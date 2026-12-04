@@ -11,6 +11,7 @@ import { toast } from 'react-hot-toast';
 import { offlineQueue } from '@/services/offlineQueue';
 import { Search, Filter, PlusCircle, MapPin, Navigation, ArrowLeft } from 'lucide-react';
 import { Input } from '@/components/ui/Input';
+import { isUnscheduledQuote } from '@/utils/bookingIntake';
 import { cn } from '@/lib/utils';
 
 export const JobList = () => {
@@ -56,7 +57,7 @@ export const JobList = () => {
   const filteredJobs = jobs.filter(job => {
     const matchesSearch = (job.clientName ?? '').toLowerCase().includes(search.toLowerCase()) ||
                           (job.description ?? '').toLowerCase().includes(search.toLowerCase());
-    const matchesFilter = filter === 'all' || job.status === filter;
+    const matchesFilter = filter === 'all' || (filter === 'quoted' ? isUnscheduledQuote(job) : job.status === filter && !isUnscheduledQuote(job));
     return matchesSearch && matchesFilter;
   }).sort((a, b) => {
     if (sortBy === 'suburb') {
@@ -113,7 +114,7 @@ export const JobList = () => {
             onChange={(e) => setFilter(e.target.value)}
           >
             <option value="all">Statuses</option>
-            <option value="quoted">Quoted</option>
+            <option value="quoted">Quotes and requests</option>
             <option value="scheduled">Scheduled</option>
             <option value="on-the-way">En Route</option>
             <option value="in-progress">Active</option>
@@ -190,7 +191,7 @@ const JobCard: React.FC<{ job: any, handleQuickComplete: any }> = ({ job, handle
           <div className="flex items-center gap-3">
             <h3 className="font-bold text-xl text-charcoal font-serif">{job.clientName}</h3>
             <Badge variant="outline" className="border-ochre/30 text-ochre font-bold uppercase text-[10px] tracking-widest">
-              {JOB_STATUS_LABELS[job.status]}
+              {isUnscheduledQuote(job) && job.quoteStatus !== 'sent' ? 'Quote Request' : JOB_STATUS_LABELS[job.status]}
             </Badge>
           </div>
           <p className="text-sm text-charcoal/60 line-clamp-1">{job.description || 'No description provided'}</p>
@@ -199,10 +200,10 @@ const JobCard: React.FC<{ job: any, handleQuickComplete: any }> = ({ job, handle
               <MapPin className="h-3 w-3" /> {job.suburb}
             </span>
             <span className="bg-ochre/5 px-2 py-1 rounded-lg border border-ochre/10">
-              {format(job.scheduledDate, 'MMM d, yyyy')} • {TIME_SLOT_LABELS[job.timeSlot]}
+              {isUnscheduledQuote(job) ? 'Not booked' : `${format(job.scheduledDate, 'MMM d, yyyy')} • ${TIME_SLOT_LABELS[job.timeSlot]}`}
             </span>
             <span className="text-deep-red text-sm font-black ml-auto bg-deep-red/5 px-2 py-1 rounded-lg">
-              ${job.price.toFixed(2)}
+              {isUnscheduledQuote(job) && !job.price ? 'To quote' : `$${job.price.toFixed(2)}`}
               {job.paymentStatus === 'pending-cash' && <span className="text-[9px] block text-charcoal/50 text-right mt-1">CASH (PEND)</span>}
               {job.paymentStatus === 'paid' && <span className="text-[9px] block text-green-600 text-right mt-1">PAID ({job.paymentMethod?.toUpperCase() || 'CARD'})</span>}
             </span>
@@ -216,7 +217,7 @@ const JobCard: React.FC<{ job: any, handleQuickComplete: any }> = ({ job, handle
               checked={job.status === 'completed' || job.status === 'invoiced_final' || job.status === 'paid'}
               onClick={(e) => e.stopPropagation()}
               onChange={(e) => handleQuickComplete(e, job.id)}
-              disabled={job.status === 'completed' || job.status === 'invoiced_final' || job.status === 'paid'}
+              disabled={isUnscheduledQuote(job) || job.status === 'completed' || job.status === 'invoiced_final' || job.status === 'paid'}
               className="w-5 h-5 accent-deep-red cursor-pointer"
             />
           </div>

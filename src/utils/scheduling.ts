@@ -7,13 +7,16 @@
  * imports computeDayAvailability so there is a single source of truth.
  */
 import { format, getDay, isSameDay } from 'date-fns';
-import type { Job, BusinessSettings, BookingSettings } from '@/types';
-import { CalendarBlock, isBlockActiveOnDate } from '@/data/blockoutLogic';
+import type { Job, BusinessSettings, BookingSettings } from '../types';
+import { isBlockActiveOnDate } from '../data/blockoutLogic';
+import type { CalendarBlock } from '../data/blockoutLogic';
 
 // day-of-week index (0=Sun) -> BookingSettings.workingDays key
 export const DOW_TO_KEY: (keyof BookingSettings['workingDays'])[] = [
   'sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday',
 ];
+
+import { countsForAvailability } from './bookingIntake';
 
 export interface DayAvailability {
   morning: boolean;
@@ -87,7 +90,7 @@ export function computeDayAvailability(date: Date, ctx: AvailabilityContext): Da
 
   if (jobs.length > 0) {
     const allDayJobs = jobs.filter(
-      j => j.scheduledDate && isSameDay(new Date(j.scheduledDate), date) && j.status !== 'cancelled'
+      j => countsForAvailability(j) && isSameDay(new Date(j.scheduledDate), date)
     );
     if (allDayJobs.length >= MAX_JOBS_PER_DAY) return BLOCKED;
   }
@@ -97,9 +100,11 @@ export function computeDayAvailability(date: Date, ctx: AvailabilityContext): Da
 
   // Exclude cancelled jobs -- a cancelled booking must free its slot (matches the
   // global daily-limit check above, which already ignores cancelled jobs).
-  const dayJobs = jobs.filter(j => j.scheduledDate && isSameDay(new Date(j.scheduledDate), date) && j.suburb === suburb && j.status !== 'cancelled');
-  const morningCount = dayJobs.filter(j => j.timeSlot === 'morning').length;
-  const afternoonCount = dayJobs.filter(j => j.timeSlot === 'afternoon').length;
+  const dayJobs = jobs.filter(j => countsForAvailability(j) && isSameDay(new Date(j.scheduledDate), date));
+  // A configured run has one shared capacity, not a separate crew per suburb.
+  // Older configurations without timeSlots retain their per-district limits.
+  const morningCount = dayJobs.filter(j => j.timeSlot === 'morning' && (bookingSettings?.timeSlots?.some(s => s.id === 'morning') || j.suburb === suburb)).length;
+  const afternoonCount = dayJobs.filter(j => j.timeSlot === 'afternoon' && (bookingSettings?.timeSlots?.some(s => s.id === 'afternoon') || j.suburb === suburb)).length;
 
   let morningAvailable = isSlotEnabledBySettings('morning', bookingSettings) && morningCount < morningMax;
   let afternoonAvailable = isSlotEnabledBySettings('afternoon', bookingSettings) && afternoonCount < afternoonMax;
