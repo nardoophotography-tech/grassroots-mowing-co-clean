@@ -20,9 +20,9 @@ export function AppBuilds() {
     <header className="bg-charcoal px-4 py-8 text-white sm:px-6 sm:py-12">
       <div className="mx-auto max-w-5xl">
         <Link to="/" className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">Back to GrassRoots</Link>
-        <p className="mt-4 text-sm font-semibold text-[#f0d7a0]">Nardoo Photography</p>
+        <p className="mt-4 text-sm font-semibold text-[#f0d7a0]">Grassroots Photography</p>
         <h1 className="mt-2 text-3xl font-bold sm:text-5xl">Want an app like GrassRoots?</h1>
-        <p className="mt-3 max-w-2xl leading-relaxed text-white/90">Nardoo Photography designs and builds web apps for businesses. Start with something like GrassRoots, or tell us about a completely different idea.</p>
+        <p className="mt-3 max-w-2xl leading-relaxed text-white/90">I’m Dave, an Aboriginal photographer with over 15 years’ experience working on the Gold Coast. Through Grassroots Photography, I also design and build web apps for businesses. Start with something like GrassRoots or bring your own idea.</p>
       </div>
     </header>
     <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
@@ -58,7 +58,7 @@ export function AppBuilds() {
           </div>}
         </div>
       </section>
-      <footer className="mt-8 border-t border-ochre/25 pt-4 text-sm">© 2026 Nardoo Photography. All rights reserved.</footer>
+      <footer className="mt-8 border-t border-ochre/25 pt-4 text-sm">© 2026 Grassroots Photography. All rights reserved.</footer>
     </div>
   </main>;
 }
