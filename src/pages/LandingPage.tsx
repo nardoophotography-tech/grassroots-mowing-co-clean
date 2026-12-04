@@ -222,7 +222,7 @@ export const LandingPage = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#FDFCFB] selection:bg-primary/20 selection:text-primary">
+    <div className="grass-public-home min-h-screen bg-[#FDFCFB] selection:bg-primary/20 selection:text-primary">
       <nav className="sticky top-0 z-50 backdrop-blur-md border-b px-4 sm:px-6 py-4 shadow-sm" style={{ backgroundColor: 'rgba(17,17,17,0.92)', borderColor: 'rgba(255,255,255,0.1)' }}>
         <div className="max-w-7xl mx-auto flex justify-between items-center gap-2">
           <div className="flex min-w-0 items-center gap-3 cursor-pointer group" onClick={() => navigate('/')}>
@@ -258,7 +258,7 @@ export const LandingPage = () => {
       <div className="cultural-values-strip sticky top-[68px] z-40" />
 
       {/* Cultural hero — original rock art background with a dark overlay */}
-      <section className="relative pt-10 sm:pt-24 pb-10 sm:pb-20 px-4 sm:px-6 overflow-hidden sunrock-hero rock-overlay text-white border-b-4" style={{ borderColor: 'var(--color-rock-red)' }}>
+      <section className="grass-home-hero relative pt-10 sm:pt-24 pb-10 sm:pb-20 px-4 sm:px-6 overflow-hidden sunrock-hero rock-overlay text-white border-b-4" style={{ borderColor: 'var(--color-rock-red)' }}>
         <div className="max-w-7xl mx-auto flex flex-col items-center text-center">
           <motion.div
             initial={{ opacity: 0, y: 20 }}
@@ -277,7 +277,7 @@ export const LandingPage = () => {
 
 
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div className="grass-hero-actions grid grid-cols-1 md:grid-cols-3 gap-3">
               <Button
                 onClick={() => navigate('/booking?type=one_off')}
                 style={{ backgroundColor: 'var(--color-ochre-earth)', color: '#111111' }}
@@ -289,7 +289,7 @@ export const LandingPage = () => {
                 <span className="text-xs md:text-[8px] opacity-90 tracking-normal md:tracking-[0.3em] font-medium italic">Fixed-price mowing • Quotes for extra work</span>
               </Button>
 
-              <BookingContact dark className="w-full md:hidden" />
+              <BookingContact dark className="grass-contact-phone w-full md:hidden" />
 
               <Button
                 onClick={() => navigate('/login?intendedRole=client')}
@@ -312,7 +312,7 @@ export const LandingPage = () => {
                 </div>
                 <span className="text-xs md:text-[8px] opacity-85 tracking-normal md:tracking-[0.3em] font-medium italic">Agency portal • Bulk invoicing</span>
               </Button>
-              <BookingContact dark className="hidden w-full md:block md:col-span-3 md:mx-auto md:mt-1 md:max-w-xl" />
+              <BookingContact dark className="grass-contact-wide hidden w-full md:block md:col-span-3 md:mx-auto md:mt-1 md:max-w-xl" />
             </div>
 
             {/* Share the app with a mate */}

@@ -185,3 +185,39 @@
     min-height: 44px;
   }
 }
+
+/* Keep public booking usable when a touch phone reports a wide page viewport. */
+html[data-grass-phone-fit] #root:has(.grass-public-home, .public-booking-layout) {
+  zoom: var(--grass-phone-fit, 1);
+}
+html[data-grass-phone-fit] .grass-home-hero { padding: 2.5rem 1rem; }
+html[data-grass-phone-fit] .grass-home-hero h1 { font-size: 2.25rem; }
+html[data-grass-phone-fit] .grass-home-hero h1 + p { font-size: 1.125rem; }
+html[data-grass-phone-fit] .grass-public-home .grass-hero-actions,
+html[data-grass-phone-fit] .grass-public-home [class*="md:grid-cols-"],
+html[data-grass-phone-fit] .public-booking-layout [class*="sm:grid-cols-2"] { grid-template-columns: minmax(0, 1fr); }
+html[data-grass-phone-fit] .grass-hero-actions > button {
+  height: 3.5rem;
+  font-size: 0.875rem;
+  letter-spacing: 0.03em;
+}
+html[data-grass-phone-fit] .grass-hero-actions > button:first-child {
+  height: 4rem;
+  font-size: 1rem;
+}
+html[data-grass-phone-fit] .grass-hero-actions > button > span {
+  font-size: 0.75rem;
+  letter-spacing: normal;
+}
+html[data-grass-phone-fit] .grass-hero-actions .grass-contact-phone { display: block; }
+html[data-grass-phone-fit] .grass-hero-actions .grass-contact-wide { display: none; }
+html[data-grass-phone-fit] .grass-public-home nav .hidden.sm\:flex { display: none; }
+html[data-grass-phone-fit] .public-booking-layout h1 { font-size: 2.25rem; }
+html[data-grass-phone-fit] .public-booking-layout label[for^='intake-'] {
+  font-size: 0.875rem;
+  text-transform: none;
+  letter-spacing: normal;
+}
+html[data-grass-phone-fit] .public-booking-layout input:not([type='checkbox']):not([type='radio']):not([type='hidden']),
+html[data-grass-phone-fit] .public-booking-layout textarea,
+html[data-grass-phone-fit] .public-booking-layout select { font-size: 16px; min-height: 44px; }
