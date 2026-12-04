@@ -224,15 +224,15 @@ export const LandingPage = () => {
   return (
     <div className="min-h-screen bg-[#FDFCFB] selection:bg-primary/20 selection:text-primary">
       <nav className="sticky top-0 z-50 backdrop-blur-md border-b px-4 sm:px-6 py-4 shadow-sm" style={{ backgroundColor: 'rgba(17,17,17,0.92)', borderColor: 'rgba(255,255,255,0.1)' }}>
-        <div className="max-w-7xl mx-auto flex justify-between items-center">
-          <div className="flex items-center gap-3 cursor-pointer group" onClick={() => navigate('/')}>
-            <AppLogo className="h-12 w-auto group-hover:scale-105 transition-transform" />
+        <div className="max-w-7xl mx-auto flex justify-between items-center gap-2">
+          <div className="flex min-w-0 items-center gap-3 cursor-pointer group" onClick={() => navigate('/')}>
+            <AppLogo className="h-10 w-auto max-w-full object-contain sm:h-12 group-hover:scale-105 transition-transform" />
             <div className="hidden lg:block ml-2 border-l pl-4" style={{ borderColor: 'rgba(255,255,255,0.18)' }}>
               <p className="text-[8px] font-black uppercase tracking-[0.2em] leading-none text-white/70">Aboriginal-led</p>
               <p className="text-[7px] font-bold uppercase tracking-widest leading-none mt-1" style={{ color: 'var(--color-yellow-ochre)' }}>Community Service</p>
             </div>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
             <span className="hidden sm:flex items-center gap-1.5 mr-1" title="Aboriginal-led community service">
               <AboriginalFlagBadge height={16} />
               <span className="text-[8px] font-black uppercase tracking-[0.2em] text-white/70 italic">Aboriginal-led</span>
@@ -240,14 +240,14 @@ export const LandingPage = () => {
             <Button
                 variant="ghost"
                 onClick={() => navigate('/booking?type=one_off')}
-                className="px-5 py-2 rounded-full ochre-button text-[10px] sm:text-xs tracking-widest italic h-11"
+                className="px-3 sm:px-5 py-2 rounded-full ochre-button text-xs tracking-wide sm:tracking-widest italic h-11"
             >
               quick book
             </Button>
             <Button
                 variant="ghost"
                 onClick={() => navigate('/login')}
-                className="h-11 px-5 rounded-full bg-white/10 text-white border border-white/30 hover:bg-white/20 text-[10px] sm:text-xs font-black uppercase tracking-widest"
+                className="h-11 px-3 sm:px-5 rounded-full bg-white/10 text-white border border-white/30 hover:bg-white/20 text-xs font-black uppercase tracking-wide sm:tracking-widest"
             >
               Portal
             </Button>
@@ -258,7 +258,7 @@ export const LandingPage = () => {
       <div className="cultural-values-strip sticky top-[68px] z-40" />
 
       {/* Cultural hero — original rock art background with a dark overlay */}
-      <section className="relative pt-16 sm:pt-24 pb-16 sm:pb-20 px-4 sm:px-6 overflow-hidden sunrock-hero rock-overlay text-white border-b-4" style={{ borderColor: 'var(--color-rock-red)' }}>
+      <section className="relative pt-10 sm:pt-24 pb-10 sm:pb-20 px-4 sm:px-6 overflow-hidden sunrock-hero rock-overlay text-white border-b-4" style={{ borderColor: 'var(--color-rock-red)' }}>
         <div className="max-w-7xl mx-auto flex flex-col items-center text-center">
           <motion.div
             initial={{ opacity: 0, y: 20 }}
@@ -271,7 +271,7 @@ export const LandingPage = () => {
             <p className="text-lg sm:text-2xl font-black uppercase tracking-tight italic mb-4" style={{ color: 'var(--color-yellow-ochre)' }}>
               Aboriginal-led community lawn care for {settings?.serviceLocation || 'Mount Isa'}
             </p>
-            <p className="text-sm lg:text-base font-medium max-w-2xl mx-auto mb-8 sm:mb-10 leading-relaxed" style={{ color: 'var(--color-sand)' }}>
+            <p className="text-base sm:text-sm lg:text-base font-medium max-w-2xl mx-auto mb-6 sm:mb-10 leading-relaxed" style={{ color: 'var(--color-sand)' }}>
               Practical yard support built on respect, Country, community, and cultural values.
             </p>
 
@@ -281,38 +281,39 @@ export const LandingPage = () => {
               <Button
                 onClick={() => navigate('/booking?type=one_off')}
                 style={{ backgroundColor: 'var(--color-ochre-earth)', color: '#111111' }}
-                className="h-16 sm:h-20 hover:brightness-110 font-black uppercase tracking-[0.2em] text-[11px] rounded-2xl shadow-xl italic flex flex-col items-center justify-center gap-1 group border-0"
+                className="h-16 sm:h-20 hover:brightness-110 font-black uppercase tracking-wide md:tracking-[0.2em] text-base md:text-[11px] rounded-2xl shadow-xl italic flex flex-col items-center justify-center gap-1 group border-0"
               >
                 <div className="flex items-center gap-2">
                    <Zap size={16} /> BOOK A SERVICE
                 </div>
-                <span className="text-[8px] opacity-80 tracking-[0.3em] font-medium italic">Fixed-price mowing • Quotes for extra work</span>
+                <span className="text-xs md:text-[8px] opacity-90 tracking-normal md:tracking-[0.3em] font-medium italic">Fixed-price mowing • Quotes for extra work</span>
               </Button>
+
+              <BookingContact dark className="w-full md:hidden" />
 
               <Button
                 onClick={() => navigate('/login?intendedRole=client')}
                 style={{ backgroundColor: 'var(--color-gum-green)', color: '#ffffff' }}
-                className="h-16 sm:h-20 hover:brightness-110 font-black uppercase tracking-[0.2em] text-[11px] rounded-2xl italic flex flex-col items-center justify-center gap-1 border-0"
+                className="h-14 sm:h-20 hover:brightness-110 font-black uppercase tracking-wide md:tracking-[0.2em] text-sm md:text-[11px] rounded-2xl italic flex flex-col items-center justify-center gap-1 border-0"
               >
                 <div className="flex items-center gap-2">
                    <Users size={16} /> REGULAR CLIENTS
                 </div>
-                <span className="text-[8px] opacity-80 tracking-[0.3em] font-medium italic">Manage plans • Job history</span>
+                <span className="text-xs md:text-[8px] opacity-85 tracking-normal md:tracking-[0.3em] font-medium italic">Manage plans • Job history</span>
               </Button>
 
               <Button
                 onClick={() => navigate('/login?intendedRole=client')}
                 style={{ backgroundColor: 'rgba(255,255,255,0.12)', color: '#ffffff', borderColor: 'rgba(255,255,255,0.3)' }}
-                className="h-16 sm:h-20 hover:bg-white/20 font-black uppercase tracking-[0.2em] text-[11px] rounded-2xl italic flex flex-col items-center justify-center gap-1 border"
+                className="h-14 sm:h-20 hover:bg-white/20 font-black uppercase tracking-wide md:tracking-[0.2em] text-sm md:text-[11px] rounded-2xl italic flex flex-col items-center justify-center gap-1 border"
               >
                 <div className="flex items-center gap-2">
                    <Building2 size={16} /> ASSET MANAGERS
                 </div>
-                <span className="text-[8px] opacity-80 tracking-[0.3em] font-medium italic">Agency portal • Bulk invoicing</span>
+                <span className="text-xs md:text-[8px] opacity-85 tracking-normal md:tracking-[0.3em] font-medium italic">Agency portal • Bulk invoicing</span>
               </Button>
+              <BookingContact dark className="hidden w-full md:block md:col-span-3 md:mx-auto md:mt-1 md:max-w-xl" />
             </div>
-
-            <BookingContact dark className="mx-auto mt-4 max-w-xl" />
 
             {/* Share the app with a mate */}
             <div className="mt-4 flex justify-center">

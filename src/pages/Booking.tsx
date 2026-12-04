@@ -332,7 +332,7 @@ export const Booking = () => {
   };
 
   return (
-    <div className="min-h-screen bg-background pb-32 relative overflow-hidden">
+    <div className="public-booking-layout min-h-screen bg-background pb-32 relative overflow-hidden">
       <div className="absolute inset-0 subtle-grid opacity-10 pointer-events-none" />
       
       <div className="fixed -top-10 -left-10 w-64 h-64 pointer-events-none select-none opacity-[0.02]">
@@ -419,31 +419,31 @@ export const Booking = () => {
                 <p className="text-sm text-charcoal/80">Give us a mobile number or email. You don’t need both.</p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1">
-                    <Label htmlFor="intake-name" className="text-charcoal/80 font-black uppercase text-[8px] tracking-[0.2em] italic">First name</Label>
+                    <Label htmlFor="intake-name" className="text-charcoal/90 font-bold text-sm tracking-normal sm:font-black sm:uppercase sm:text-[8px] sm:tracking-[0.2em] sm:italic">First name</Label>
                     <Input id="intake-name" autoComplete="given-name" aria-invalid={!!errors.name} aria-describedby={errors.name ? 'intake-name-error' : undefined} {...register('name')} className="w-full h-11 text-xs font-bold rounded-xl" placeholder="e.g. Alex" />
                   {errors.name?.message && <p id="intake-name-error" role="alert" className="text-sm text-deep-red">{errors.name.message}</p>}
                   </div>
                   <div className="space-y-1">
-                    <Label htmlFor="intake-phone" className="text-charcoal/80 font-black uppercase text-[8px] tracking-[0.2em] italic">Mobile</Label>
+                    <Label htmlFor="intake-phone" className="text-charcoal/90 font-bold text-sm tracking-normal sm:font-black sm:uppercase sm:text-[8px] sm:tracking-[0.2em] sm:italic">Mobile</Label>
                     <Input id="intake-phone" type="tel" autoComplete="tel" aria-invalid={!!errors.phone} aria-describedby={errors.phone ? 'intake-phone-error' : undefined} {...register('phone')} className="w-full h-11 text-xs font-bold rounded-xl" placeholder="0400..." />
                   {errors.phone?.message && <p id="intake-phone-error" role="alert" className="text-sm text-deep-red">{errors.phone.message}</p>}
                   </div>
                 </div>
                 <div className="space-y-1">
-                  <Label htmlFor="intake-email" className="text-charcoal/80 font-black uppercase text-[8px] tracking-[0.2em] italic">Email</Label>
+                  <Label htmlFor="intake-email" className="text-charcoal/90 font-bold text-sm tracking-normal sm:font-black sm:uppercase sm:text-[8px] sm:tracking-[0.2em] sm:italic">Email</Label>
                   <Input id="intake-email" type="email" autoComplete="email" aria-invalid={!!errors.email} aria-describedby={errors.email ? 'intake-email-error' : undefined} {...register('email')} className="w-full h-11 text-xs font-bold rounded-xl" placeholder="email@region.co" />
                   {errors.email?.message && <p id="intake-email-error" role="alert" className="text-sm text-deep-red">{errors.email.message}</p>}
                 </div>
                 
                 <div className="space-y-3 pt-2">
                   {!requestedQuote && <div className="space-y-1">
-                    <Label htmlFor="intake-address" className="text-charcoal/80 font-black uppercase text-[8px] tracking-[0.2em] italic">Property address</Label>
+                    <Label htmlFor="intake-address" className="text-charcoal/90 font-bold text-sm tracking-normal sm:font-black sm:uppercase sm:text-[8px] sm:tracking-[0.2em] sm:italic">Property address</Label>
                     <Input id="intake-address" autoComplete="street-address" value={manualAddress} onChange={(e) => setManualAddress(e.target.value)} className="w-full h-11 text-xs font-bold rounded-xl" placeholder="e.g. 12 Simpson Street" aria-invalid={!!errors.location} aria-describedby={errors.location ? 'intake-address-error' : undefined} />
                     {errors.location?.message && <p id="intake-address-error" role="alert" className="text-sm text-deep-red">{String(errors.location.message)}</p>}
                   </div>}
 
                   <div className="space-y-1">
-                    <Label htmlFor="intake-suburb" className="text-charcoal/80 font-black uppercase text-[8px] tracking-[0.2em] italic">Suburb</Label>
+                    <Label htmlFor="intake-suburb" className="text-charcoal/90 font-bold text-sm tracking-normal sm:font-black sm:uppercase sm:text-[8px] sm:tracking-[0.2em] sm:italic">Suburb</Label>
                     <Input id="intake-suburb" aria-invalid={!!errors.suburb} aria-describedby={errors.suburb ? 'intake-suburb-error' : undefined} {...register('suburb')} className="w-full h-11 text-xs font-bold rounded-xl" placeholder="e.g. Mount Isa" />
                   {errors.suburb?.message && <p id="intake-suburb-error" role="alert" className="text-sm text-deep-red">{errors.suburb.message}</p>}
                   </div>
@@ -561,7 +561,7 @@ export const Booking = () => {
                             className={cn("flex flex-col p-3 rounded-2xl border-2 text-left h-32 relative transition-colors", watchedValues.serviceType === id ? "border-secondary bg-secondary/5 ring-1 ring-secondary" : "border-border bg-background hover:border-secondary/50")}
                           >
                             <span className="font-black text-[10px] uppercase tracking-tight italic">{service.name}</span>
-                            <span className="text-[9px] text-clay font-bold mt-1 line-clamp-2">{service.description}</span>
+                            <span className="text-xs sm:text-[9px] text-charcoal/80 sm:text-clay font-bold mt-1 line-clamp-2">{service.description}</span>
                             
                             <div className="mt-auto flex flex-col">
                               {isCalculated ? (
@@ -617,20 +617,20 @@ export const Booking = () => {
                   const est = calculateEstimate();
                   return (
                     <div className="bg-background p-4 rounded-2xl border border-border space-y-3">
-                      <div className="flex justify-between text-[9px] font-bold text-clay uppercase italic border-b border-border/40 pb-2">
+                      <div className="flex justify-between text-xs sm:text-[9px] font-bold text-charcoal/80 sm:text-clay sm:uppercase sm:italic border-b border-border/40 pb-2">
                         <span>Customer</span>
                         <span className="text-charcoal">{watchedValues.name}</span>
                       </div>
-                      <div className="flex justify-between text-[9px] font-bold text-clay uppercase italic">
+                      <div className="flex justify-between text-xs sm:text-[9px] font-bold text-charcoal/80 sm:text-clay sm:uppercase sm:italic">
                         <span>Service</span>
                         <div className="text-right flex flex-col items-end">
                           <span className="text-charcoal">{est.packageName}</span>
-                          <span className="text-[10px] text-clay/80 normal-case mt-1 max-w-[200px] leading-tight">
+                          <span className="text-xs sm:text-[10px] text-charcoal/80 normal-case mt-1 max-w-[200px] leading-snug">
                             {mowingService(watchedValues.serviceType, est.packageName, settings?.pricing?.packageDetails?.[watchedValues.serviceType as keyof typeof settings.pricing.packageDetails]?.description).description}
                           </span>
                         </div>
                       </div>
-                      <div className="flex justify-between text-[9px] font-bold text-clay uppercase italic">
+                      <div className="flex justify-between text-xs sm:text-[9px] font-bold text-charcoal/80 sm:text-clay sm:uppercase sm:italic">
                         <span>{isQuote ? 'Booking' : 'Date'}</span>
                         <span className="text-charcoal">{isQuote ? 'No time reserved' : watchedValues.date ? new Date(watchedValues.date).toLocaleDateString('en-AU', { day: 'numeric', month: 'long', year: 'numeric' }) : '—'}</span>
                       </div>
