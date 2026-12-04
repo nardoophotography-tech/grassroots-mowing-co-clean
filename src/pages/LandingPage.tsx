@@ -1,3 +1,4 @@
+import { PUBLIC_MOWING_EXTRAS, mowingQuoteLink, publicPhone } from '@/utils/mowingExtras';
 import * as React from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
@@ -195,21 +196,6 @@ export const LandingPage = () => {
     }
   ];
 
-  const addonsList = [
-    { name: 'Edge Trimming', price: pricing.addOns?.['edging'] || 0, icon: Sparkles },
-    { name: 'Path Blowing', price: pricing.addOns?.['blowing'] || 0, icon: Wind },
-    { name: 'Whipper Snipping', price: pricing.addOns?.['whipper-snipping'] || 0, icon: Scissors },
-    { name: 'Brush Cutting', price: pricing.addOns?.['brush-cutting'] || 0, icon: Trees },
-    { name: 'Garden Weeding/Spraying', price: pricing.addOns?.['weed-spraying'] || 0, icon: Droplets },
-    { name: 'Hedge Trimming', price: pricing.addOns?.['hedge-trimming'] || 0, icon: Scissors },
-    { name: 'Green Waste Removal', price: pricing.addOns?.['green-waste-removal'] || 0, icon: Trash2 },
-    { name: 'Fertiliser Treatment', price: pricing.addOns?.['fertiliser-treatment'] || 0, icon: Zap },
-    { name: 'Pruning', price: pricing.addOns?.['pruning'] || 0, icon: Scissors },
-    { name: 'Mulching Service', price: pricing.addOns?.['mulching'] || 0, icon: Leaf },
-    { name: 'Clipping Removal', price: pricing.addOns?.['clipping-removal'] || 0, icon: Trash2 },
-    { name: 'Full Yearly Analysis & Planning', price: pricing.addOns?.['yearly-analysis'] || 0, icon: ClipboardList },
-  ];
-
   // Share the app with a mate — native share sheet on mobile, clipboard copy on desktop.
   const handleShareApp = async () => {
     const shareUrl = window.location.origin;
@@ -301,7 +287,7 @@ export const LandingPage = () => {
                 <div className="flex items-center gap-2">
                    <Zap size={16} /> BOOK A SERVICE
                 </div>
-                <span className="text-[8px] opacity-80 tracking-[0.3em] font-medium italic">One-off booking • Instant quote</span>
+                <span className="text-[8px] opacity-80 tracking-[0.3em] font-medium italic">Fixed-price mowing • Quotes for extra work</span>
               </Button>
 
               <Button
@@ -507,17 +493,19 @@ export const LandingPage = () => {
             <div className="lg:col-span-1">
               <div className="flex items-center gap-2 mb-4">
                 <div className="w-1 h-4 bg-primary rounded-full" />
-                <h2 className="text-[9px] font-black text-slate-900 uppercase tracking-[0.2em] italic">Operational Extensions</h2>
+                <h2 className="text-[9px] font-black text-slate-900 uppercase tracking-[0.2em] italic">Extras and yard care</h2>
               </div>
-              <div className="grid grid-cols-2 gap-1.5">
-                {addonsList.slice(0, 8).map((addon) => (
-                  <div key={addon.name} className="flex items-center gap-2 p-2 rounded-xl bg-white border border-border/20">
-                    <addon.icon size={12} className="text-clay/40" />
-                    <div className="flex flex-col min-w-0">
-                      <span className="text-[7.5px] font-black text-slate-900 uppercase tracking-tighter truncate leading-none">{addon.name}</span>
-                      <span className="text-[8px] font-black text-primary italic mt-0.5">${addon.price}</span>
-                    </div>
-                  </div>
+              <p className="text-sm text-charcoal/80 mb-4">
+                Standard mowing includes edging and blowing paths clear. Ask us for a quote for additional work.
+              </p>
+              <div className="grid sm:grid-cols-2 gap-2">
+                {PUBLIC_MOWING_EXTRAS.map(extra=>(
+                  <button key={extra.id} type="button" onClick={()=>navigate(mowingQuoteLink(extra.id))}
+                    className="rounded-xl border border-border bg-white px-3 py-3 text-left hover:border-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+                    <span className="block font-bold text-charcoal">{extra.label}</span>
+                    <span className="block text-xs text-charcoal/80 mt-1">{extra.detail}</span>
+                    <span className="block text-xs font-bold text-primary mt-2">Request a quote</span>
+                  </button>
                 ))}
               </div>
             </div>
@@ -573,9 +561,12 @@ export const LandingPage = () => {
                 <p className="text-[9px] font-bold uppercase tracking-widest group cursor-pointer">
                   <Mail className="inline h-3 w-3 mr-2 text-primary" /> {settings?.businessEmail || 'ops@grassrootsmowing.co'}
                 </p>
-                <p className="text-[9px] font-bold uppercase tracking-widest mt-2 group cursor-pointer">
-                  <Phone className="inline h-3 w-3 mr-2 text-primary" /> {settings?.businessPhone || '0400 000 000'}
-                </p>
+                {publicPhone(settings?.businessPhone) && (
+                  <a href={'tel:'+publicPhone(settings?.businessPhone).replace(/[^+\d]/g,'')}
+                    className="block text-[9px] font-bold uppercase tracking-widest mt-2">
+                    <Phone className="inline h-3 w-3 mr-2 text-primary" /> {publicPhone(settings?.businessPhone)}
+                  </a>
+                )}
               </div>
               <div>
                 <p className="text-white font-black uppercase tracking-widest text-[9px] mb-4 italic">Protocol</p>

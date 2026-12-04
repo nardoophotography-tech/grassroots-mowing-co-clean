@@ -40,7 +40,7 @@ export const PackagesOverview = () => {
           <h2 className="text-sm font-black text-secondary uppercase tracking-[0.2em] italic mb-2">Service Packages</h2>
           <h3 className="text-3xl font-serif text-deep-red">Transparent Pricing. No Guesswork.</h3>
           <p className="mt-4 text-sm text-charcoal/70 max-w-2xl mx-auto">
-            Choose the package that fits your property. Compare what's included and easily add optional services to match your exact needs.
+            Choose the package that fits your property. Standard mowing includes edging and blowing paths clear. We quote separately for additional work.
           </p>
         </div>
 

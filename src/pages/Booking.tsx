@@ -1,3 +1,4 @@
+import { PUBLIC_MOWING_EXTRAS, mowingExtra, mowingQuoteNotes } from '@/utils/mowingExtras';
 import { calculatePublicLawnPrice, mountIsaStandardRate } from '@/services/publicLawnPricing';
 import { mowingService } from '@/utils/mowingServiceCatalog';
 import * as React from 'react';
@@ -81,8 +82,11 @@ export const Booking = () => {
   // Step 1 (client type selector) has been removed from the public flow.
   // All public bookings start at step 2 (customer details). clientType defaults
   // to 'one_off' unless the URL param provides an override (e.g. ?type=asset_management).
-  const [step, setStep] = React.useState(1);
-  const [requestedQuote, setRequestedQuote] = React.useState(searchParams.get('package') === 'custom_quote' || searchParams.get('package') === 'large_lot_acreage');
+  const initialExtra = mowingExtra(searchParams.get('extra'));
+  const [quoteExtras,setQuoteExtras] = React.useState<string[]>(initialExtra ? [initialExtra.id] : []);
+  const [step, setStep] = React.useState(initialExtra ? 2 : 1);
+  const [requestedQuote, setRequestedQuote] = React.useState(Boolean(initialExtra) ||
+    mowingService(searchParams.get('package') || '').quoteOnly);
   const submitLock = React.useRef(false);
   const bookingAttempt = React.useRef<{ key: string; id: string } | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
@@ -113,7 +117,7 @@ export const Booking = () => {
       timeSlot: 'morning',
       runType: 'Morning Run',
       clientType: (searchParams.get('type') as any) || 'one_off',
-      serviceType: (searchParams.get('package') as any) || 'standard_yard',
+      serviceType: (initialExtra ? 'custom' : (searchParams.get('package') as any)) || 'standard_yard',
       serviceGrade: 'standard',
       squareFootage: 0,
       addOns: Object.entries(settings?.pricing?.addOns || {}).map(([id, price]) => {
@@ -232,7 +236,7 @@ export const Booking = () => {
         },
         recurringSchedule: 'one-off' as any,
         description: `${kind === 'quote' ? 'Website Quote Request' : 'Website Booking'}: ${snapshot.packageName}`,
-        notes: data.notes || '',
+        notes: kind === 'quote' ? mowingQuoteNotes(quoteExtras,data.notes || '') : (data.notes || ''),
         createdAt: Date.now(),
         updatedAt: Date.now()
       };
@@ -719,8 +723,18 @@ export const Booking = () => {
                   );
                 })()}
                 {isQuote && <div className="space-y-2">
+                  <fieldset className="space-y-1 mb-4">
+                    <legend className="text-sm font-bold mb-2">What would you like quoted? <span className="font-normal">(optional)</span></legend>
+                    {PUBLIC_MOWING_EXTRAS.map(extra=>(
+                      <label key={extra.id} className="flex items-center gap-2 text-sm min-h-8">
+                        <input type="checkbox" checked={quoteExtras.includes(extra.id)}
+                          onChange={event=>{const checked=event.target.checked;setQuoteExtras(ids=>checked?[...new Set([...ids,extra.id])]:ids.filter(id=>id!==extra.id));}} />
+                        {extra.label}
+                      </label>
+                    ))}
+                  </fieldset>
                   <Label htmlFor="quote-notes">What work do you need?</Label>
-                  <Textarea id="quote-notes" {...register('notes')} aria-invalid={!!errors.notes} aria-describedby={errors.notes ? 'intake-notes-error' : undefined} placeholder="For example: acreage mowing, heavy clean-up, or green-waste removal" />
+                  <Textarea id="quote-notes" {...register('notes')} aria-invalid={!!errors.notes} aria-describedby={errors.notes ? 'intake-notes-error' : undefined} placeholder="Tell us the size, condition and access so we can price the work." />
                   {errors.notes?.message && <p id="intake-notes-error" role="alert" className="text-sm text-deep-red">{errors.notes.message}</p>}
                 </div>}
                 {!isQuote && !bookingsOpen ? (
