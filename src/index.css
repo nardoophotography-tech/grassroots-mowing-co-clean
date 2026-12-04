@@ -191,7 +191,8 @@ html[data-grass-phone-fit] #root:has(.grass-public-home, .public-booking-layout)
   zoom: var(--grass-phone-fit, 1);
 }
 html[data-grass-phone-fit] .grass-home-hero { padding: 2.5rem 1rem; }
-html[data-grass-phone-fit] .grass-home-hero h1 { font-size: 2.25rem; }
+html[data-grass-phone-fit] .grass-home-hero h1 { font-size: 2rem; }
+html[data-grass-phone-fit] .grass-price-list { grid-template-columns: minmax(0, 1fr); }
 html[data-grass-phone-fit] .grass-home-hero h1 + p { font-size: 1.125rem; }
 html[data-grass-phone-fit] .grass-public-home .grass-hero-actions,
 html[data-grass-phone-fit] .grass-public-home [class*="md:grid-cols-"],
@@ -221,3 +222,13 @@ html[data-grass-phone-fit] .public-booking-layout label[for^='intake-'] {
 html[data-grass-phone-fit] .public-booking-layout input:not([type='checkbox']):not([type='radio']):not([type='hidden']),
 html[data-grass-phone-fit] .public-booking-layout textarea,
 html[data-grass-phone-fit] .public-booking-layout select { font-size: 16px; min-height: 44px; }
+
+/* Subtle yard accents on the landing page, at every viewport. */
+.grass-yard-card[data-yard-tone='ochre'] { --grass-yard-tint: #faedcf; --grass-yard-edge: #a86b22; }
+.grass-yard-card[data-yard-tone='gum'] { --grass-yard-tint: #e6f1e5; --grass-yard-edge: #437451; }
+.grass-yard-card[data-yard-tone='clay'] { --grass-yard-tint: #f8e8df; --grass-yard-edge: #a25743; }
+
+.grass-public-home .grass-yard-card {
+  background-color: var(--grass-yard-tint, #fff);
+  border-inline-start: 4px solid var(--grass-yard-edge, #a86b22);
+}
