@@ -1,4 +1,5 @@
-import { PUBLIC_MOWING_EXTRAS, mowingQuoteLink, publicPhone } from '@/utils/mowingExtras';
+import { PUBLIC_MOWING_EXTRAS, mowingQuoteLink } from '@/utils/mowingExtras';
+import { BookingContact } from '@/components/BookingContact';
 import * as React from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
@@ -16,8 +17,6 @@ import {
   Trees,
   MapPin,
   Clock,
-  Phone,
-  Mail,
   Instagram,
   Facebook,
   Droplets,
@@ -313,6 +312,8 @@ export const LandingPage = () => {
               </Button>
             </div>
 
+            <BookingContact dark className="mx-auto mt-4 max-w-xl" />
+
             {/* Share the app with a mate */}
             <div className="mt-4 flex justify-center">
               <Button
@@ -556,18 +557,6 @@ export const LandingPage = () => {
             </div>
             
             <div className="flex gap-12">
-              <div>
-                <p className="text-white font-black uppercase tracking-widest text-[9px] mb-4 italic">HQ Contact</p>
-                <p className="text-[9px] font-bold uppercase tracking-widest group cursor-pointer">
-                  <Mail className="inline h-3 w-3 mr-2 text-primary" /> {settings?.businessEmail || 'ops@grassrootsmowing.co'}
-                </p>
-                {publicPhone(settings?.businessPhone) && (
-                  <a href={'tel:'+publicPhone(settings?.businessPhone).replace(/[^+\d]/g,'')}
-                    className="block text-[9px] font-bold uppercase tracking-widest mt-2">
-                    <Phone className="inline h-3 w-3 mr-2 text-primary" /> {publicPhone(settings?.businessPhone)}
-                  </a>
-                )}
-              </div>
               <div>
                 <p className="text-white font-black uppercase tracking-widest text-[9px] mb-4 italic">Protocol</p>
                 <div className="flex gap-4 text-[9px] font-bold uppercase tracking-widest">
