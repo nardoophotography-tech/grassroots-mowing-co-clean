@@ -1,5 +1,6 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Share2 } from 'lucide-react';
 import AppLogo from '@/components/AppLogo';
 import { BookingContact } from '@/components/BookingContact';
 import { PRICING_RULES } from '@/constants';
@@ -14,6 +15,48 @@ const bands = [
 ] as const;
 
 const actionClass = 'inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-4 py-2 font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2';
+
+const publicShareUrl = 'https://grassroots-mowing-co-au.onrender.com/';
+
+function ShareGrassRoots() {
+  const [feedback, setFeedback] = useState<'idle' | 'copied' | 'manual'>('idle');
+  const share = async () => {
+    setFeedback('idle');
+    if (typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ title: 'GrassRoots Mowing Co', url: publicShareUrl });
+        return;
+      } catch (error) {
+        if (error instanceof DOMException && error.name === 'AbortError') return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(publicShareUrl);
+      setFeedback('copied');
+    } catch {
+      setFeedback('manual');
+    }
+  };
+
+  return (
+    <div className="mt-1 flex min-w-0 flex-col items-center">
+      <button type="button" onClick={share}
+        className="inline-flex min-h-11 items-center gap-2 rounded-md px-3 text-sm font-semibold text-white underline underline-offset-4 hover:bg-black/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">
+        <Share2 size={16} aria-hidden="true" /> Share GrassRoots
+      </button>
+      <div role="status" className="max-w-full text-sm">
+        {feedback === 'copied' && 'Link copied. Paste it into a message to share.'}
+        {feedback === 'manual' && (
+          <label className="block">
+            Copy this link to share GrassRoots:
+            <input readOnly value={publicShareUrl} onFocus={(event) => event.currentTarget.select()}
+              className="mt-1 block w-full max-w-[80vw] rounded border border-white/50 bg-charcoal px-2 py-1 text-base text-white" />
+          </label>
+        )}
+      </div>
+    </div>
+  );
+}
 
 export const LandingPage = () => {
   const { settings } = useSettings();
@@ -51,6 +94,7 @@ export const LandingPage = () => {
             <Link to="/booking?type=one_off" className={actionClass + ' mt-4 w-full max-w-xs bg-ochre text-charcoal hover:brightness-110'}>
               Book a Service <ArrowRight size={18} aria-hidden="true" />
             </Link>
+            <ShareGrassRoots />
           </div>
         </section>
 
