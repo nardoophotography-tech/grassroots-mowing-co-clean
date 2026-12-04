@@ -1,5 +1,6 @@
 export const LOT_SOURCE = 'https://spatial-gis.information.qld.gov.au/arcgis/rest/services/PlanningCadastre/QSCF_LandParcelPropertyFramework/MapServer';
 export const STREET_MAP = 'https://spatial-gis.information.qld.gov.au/arcgis/rest/services/Basemaps/QldBase_Colour/MapServer/export';
+export const STREET_TILES = 'https://spatial-gis.information.qld.gov.au/arcgis/rest/services/Basemaps/QldBase_Colour/MapServer/tile/{z}/{y}/{x}';
 type XY = [number, number];
 export type Lot = { id: string; area: number | null; rings: XY[][] };
 export type AddressMatch = { address: string; lot: string; x: number; y: number };

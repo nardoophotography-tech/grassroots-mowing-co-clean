@@ -1,15 +1,24 @@
 import { useEffect, useRef, useState } from 'react';
-import { addressWhere, getAddresses, getLots, getMapNumbers, LOT_SOURCE, STREET_MAP, toMapPoint, type AddressMatch, type Lot } from '@/utils/queenslandLots';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+import './WholeBlockMap.css';
+import { addressWhere, getAddresses, getLots, getMapNumbers, LOT_SOURCE, STREET_TILES, type AddressMatch, type Lot } from '@/utils/queenslandLots';
 
-const [initialX, initialY] = toMapPoint(139.4927, -20.7257);
-const start = { x:initialX, y:initialY, size:560 };
+const mountIsa = L.latLng(-20.7257, 139.4927);
+const unproject = (x:number,y:number) => L.CRS.EPSG3857.unproject(L.point(x,y));
+const lotZoom = 17;
 const fmt = new Intl.NumberFormat('en-AU',{maximumFractionDigits:2});
 const btn = 'min-h-11 min-w-11 rounded-lg border border-charcoal/30 bg-white px-2 font-semibold focus-visible:outline focus-visible:outline-2';
 const stop = (c: AbortController) => c.abort();
 function LotPicker({address,suburb,onPick}:{address:string;suburb:string;onPick?:(lot:Lot)=>void}) {
-  const [view,setView] = useState(start);
+  const container = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<L.Map | null>(null);
+  const parcels = useRef<L.LayerGroup | null>(null);
+  const choose = useRef<(lot:Lot)=>void>(()=>{});
+  const [view,setView] = useState<{box:string;zoom:number}>();
   const [map,setMap] = useState<{lots:Lot[];limited:boolean;key:string}>();
   const [numbers,setNumbers] = useState<{key:string; points:Awaited<ReturnType<typeof getMapNumbers>>}>();
+  const [tileUnavailable,setTileUnavailable] = useState(false);
   const [retry,setRetry] = useState(0);
   const [mapError,setMapError] = useState(false);
   const [selected,setSelected] = useState<Lot>();
@@ -17,28 +26,96 @@ function LotPicker({address,suburb,onPick}:{address:string;suburb:string;onPick?
   const [searchStatus,setSearchStatus] = useState('');
   const [highlight,setHighlight] = useState('');
   const request = useRef<AbortController | null>(null);
-  const left=view.x-view.size/2, bottom=view.y-view.size/2;
-  const box=[left,bottom,left+view.size,bottom+view.size].join(',');
+  const box = view?.box;
   const current = map?.key===box ? map : undefined;
-  useEffect(() => {
+  useEffect(()=>{
+    const element=container.current;
+    if(!element)return;
+    const m=L.map(element,{minZoom:13,maxZoom:20,zoomControl:false,scrollWheelZoom:false}).setView(mountIsa,17);
+    mapRef.current=m;
+    L.control.zoom({position:'topright'}).addTo(m);
+    L.control.scale({position:'bottomleft',imperial:false}).addTo(m);
+    const tiles=L.tileLayer(STREET_TILES,{
+      maxNativeZoom:19,keepBuffer:3,noWrap:true,
+      attribution:'Basemap © State of Queensland',referrerPolicy:'no-referrer'
+    }).addTo(m);
+    let tilesFailed=0, tilesLoaded=0;
+    tiles.on('loading',()=>{tilesFailed=0;tilesLoaded=0;});
+    tiles.on('tileload',()=>{tilesLoaded++;});
+    tiles.on('tileerror',()=>{tilesFailed++;});
+    tiles.on('load',()=>setTileUnavailable(tilesFailed>0 && tilesLoaded===0));
+    parcels.current=L.layerGroup().addTo(m);
+    const sync=()=>{
+      const b=m.getBounds(), sw=L.CRS.EPSG3857.project(b.getSouthWest()), ne=L.CRS.EPSG3857.project(b.getNorthEast());
+      setView({box:[sw.x,sw.y,ne.x,ne.y].map(n=>n.toFixed(2)).join(','),zoom:m.getZoom()});
+    };
+    const wheel=(e:WheelEvent)=>{
+      if(!e.ctrlKey&&!e.metaKey)return;
+      e.preventDefault();
+      const point=m.mouseEventToContainerPoint(e);
+      m.setZoomAround(point,m.getZoom()+(e.deltaY<0?1:-1));
+    };
+    element.addEventListener('wheel',wheel,{passive:false});
+    m.on('moveend',sync);sync();
+    const observer=new ResizeObserver(()=>m.invalidateSize({pan:false,debounceMoveend:true}));
+    observer.observe(element);
+    return ()=>{
+      observer.disconnect();
+      element.removeEventListener('wheel',wheel);
+      m.remove(); mapRef.current=null; parcels.current=null;
+    };
+  },[]);
+  useEffect(()=>{
+    if(!view||view.zoom<lotZoom){setMapError(false);return;}
+    const {box,zoom}=view;
     const c=new AbortController();
-    const limit=setTimeout(()=>c.abort('timeout'),16000);
+    let limit:ReturnType<typeof setTimeout>|undefined;
     setMapError(false);
-    getLots(box,c.signal).then(x=>{
-      setMap({...x,key:box});
-      if (view.size <= 600) getMapNumbers(box,c.signal).then(points=>setNumbers({key:box,points})).catch(()=>{});
-    }).catch(()=>{
-      if (!c.signal.aborted || c.signal.reason==='timeout') setMapError(true);
+    const debounce=setTimeout(()=>{
+      limit=setTimeout(()=>c.abort('timeout'),14000);
+      getLots(box,c.signal).then(x=>{
+        if(c.signal.aborted)return;
+        setMap({...x,key:box});
+        if(zoom>=18)void getMapNumbers(box,c.signal).then(points=>{
+          if(!c.signal.aborted)setNumbers({key:box,points});
+        }).catch(()=>{});
+      }).catch(()=>{
+        if(!c.signal.aborted||c.signal.reason==='timeout')setMapError(true);
+      });
+    },150);
+    return ()=>{clearTimeout(debounce);clearTimeout(limit);stop(c);};
+  },[view,retry]);
+  choose.current=(lot)=>{
+    setSelected(lot);onPick?.(lot);if(onPick)setSearchStatus('Block selected.');
+  };
+  useEffect(()=>{
+    const layer=parcels.current;
+    if(!layer)return;
+    layer.clearLayers();
+    if(!view||view.zoom<lotZoom||!current)return;
+    current.lots.forEach(lot=>{
+      const focused=selected?.id===lot.id||highlight===lot.id;
+      const polygon=L.polygon(lot.rings.map(r=>r.map(([x,y])=>unproject(x,y))),{
+        color:focused?'#763f07':'#274b42',weight:focused?3:1.2,opacity:.85,
+        fillColor:focused?'#d19738':'#265b4a',fillOpacity:focused?.35:.06
+      }).on('click',()=>choose.current(lot)).addTo(layer);
+      polygon.getElement()?.setAttribute('data-lot',lot.id);
     });
-    return ()=>{ clearTimeout(limit); stop(c); };
-  },[box,view.size,retry]);
+    if(numbers?.key===box)numbers.points.forEach(n=>{
+      const label=document.createElement('span');label.textContent=n.number;label.dataset.mapNumber=n.number;
+      L.marker(unproject(n.x,n.y),{
+        icon:L.divIcon({className:'grass-map-house-number',html:label,iconSize:[28,16],iconAnchor:[14,8]}),
+        interactive:false,keyboard:false
+      }).addTo(layer);
+    });
+  },[box,current,numbers,selected?.id,highlight,view]);
   useEffect(()=>()=>request.current?.abort(),[]);
   useEffect(()=>{
     request.current?.abort();
     setMatches([]); setHighlight(''); setSelected(undefined); setSearchStatus('');
   },[address,suburb]);
   const go=(m:AddressMatch)=>{
-    setView({x:m.x,y:m.y,size:280});setHighlight(m.lot);setSelected(undefined);
+    mapRef.current?.setView(unproject(m.x,m.y),18);setHighlight(m.lot);setSelected(undefined);
     setSearchStatus('Select the outlined block on the map to confirm.');
   };
   const search=async()=>{
@@ -57,37 +134,20 @@ function LotPicker({address,suburb,onPick}:{address:string;suburb:string;onPick?
     } catch {if(!c.signal.aborted||c.signal.reason==='timeout')setSearchStatus('Address lookup unavailable. You can still book.');}
     finally {clearTimeout(limit);}
   };
-  const pan=(x:number,y:number)=>setView(v=>({...v,x:v.x+x*v.size*.38,y:v.y+y*v.size*.38}));
-  const zoom=(n:number)=>setView(v=>({...v,size:Math.max(90,Math.min(1100,Math.round(v.size*n)))}));
-  const image=STREET_MAP+'?'+new URLSearchParams({bbox:box,bboxSR:'3857',imageSR:'3857',size:'512,512',format:'png32',f:'image'});
-  const path=(lot:Lot)=>lot.rings.map(r=>r.map(([x,y],i)=>`${i?'L':'M'}${((x-left)/view.size*400).toFixed(2)},${(400-(y-bottom)/view.size*400).toFixed(2)}`).join(' ')+' Z').join(' ');
   return <div className="space-y-3 pb-3">
-    <p className="text-sm">Pick a block on the map to see its recorded area. This is the whole lot, not the grass area. {onPick ? 'Use it to look up the lot for your quote.' : 'It doesn’t change your price.'}</p>
-    <button type="button" onClick={search} className={btn}>Find my address</button>
-    <p className="text-xs">This button checks the entered street address and suburb against Queensland’s public land records.</p>
+    <p className="text-sm">Drag to move, pinch or tap + and − to zoom, then tap your block.</p>
+    <div className="flex flex-wrap gap-2">
+      {addressWhere(address) && <button type="button" onClick={search} className={btn}>Find my address</button>}
+      <button type="button" onClick={()=>mapRef.current?.setView(mountIsa,17)} className={btn}>Back to Mount Isa</button>
+    </div>
     <p className="text-sm" role="status">{searchStatus}</p>
     {matches.length>1 && <ul className="max-h-36 overflow-auto">{matches.map(m=><li key={m.address+m.lot}><button type="button" className="min-h-11 underline text-left" onClick={()=>go(m)}>{m.address} ({m.lot})</button></li>)}</ul>}
-    <div className="flex flex-wrap gap-1" aria-label="Map controls">
-      {([['↑','Move map north',0,1],['↓','Move map south',0,-1],['←','Move map west',-1,0],['→','Move map east',1,0]] as const).map(([icon,label,x,y])=>
-        <button key={label} type="button" className={btn} aria-label={label} onClick={()=>pan(x,y)}>{icon}</button>)}
-      <button type="button" className={btn} aria-label="Zoom in" onClick={()=>zoom(.62)}>+</button>
-      <button type="button" className={btn} aria-label="Zoom out" onClick={()=>zoom(1.6)}>−</button>
-      <button type="button" className={btn} onClick={()=>setView(start)}>Reset</button>
-    </div>
-    <svg viewBox="0 0 400 400" role="group" aria-label="Selectable lot boundaries" className="mx-auto block aspect-square w-full max-w-[28rem] rounded-lg border border-charcoal/30 bg-cream">
-      <image href={image} width="400" height="400" aria-hidden="true" />
-      {current?.lots.map(lot=><path data-lot={lot.id} key={lot.id} d={path(lot)} fillRule="evenodd"
-        fill={selected?.id===lot.id?'#a86b226b':highlight===lot.id?'#f9dc5c96':'#ffffff0d'} stroke={selected?.id===lot.id||highlight===lot.id?'#763f07':'#31534c'} strokeWidth={selected?.id===lot.id||highlight===lot.id?3:1}
-        aria-hidden="true" style={{cursor:'pointer'}} onClick={()=>{setSelected(lot);onPick?.(lot);if(onPick)setSearchStatus('Block selected.')}} />)}
-      {numbers?.key===box && numbers.points.map(n=><text key={n.id} data-map-number={n.number}
-        x={(n.x-left)/view.size*400} y={400-(n.y-bottom)/view.size*400} textAnchor="middle" dominantBaseline="central"
-        fill="#202421" stroke="white" strokeWidth="2.5" paintOrder="stroke" fontSize="11" pointerEvents="none"
-        aria-hidden="true">{n.number}</text>)}
-    </svg>
-    <p role="status" className="text-sm">{mapError?'Map unavailable. You can keep booking.':!current?'Loading blocks…':current.limited?'Zoom in to show all blocks in this area.':!current.lots.length?'No blocks found in this view. Try moving the map.':''}</p>
+    <div ref={container} role="region" aria-label="Selectable lot boundaries" tabIndex={0}
+      className="grass-property-map relative z-0 h-[clamp(320px,54dvh,430px)] w-full rounded-xl border border-charcoal/30 bg-cream focus-visible:outline-2" />
+    <p role="status" className="text-sm">{tileUnavailable?'Background map unavailable. You can still type your address.':mapError?'Blocks unavailable. You can still type your address.':!view||view.zoom<lotZoom?'Zoom in to see individual blocks.':!current?'Loading blocks…':current.limited?'Zoom in to show all blocks in this area.':!current.lots.length?'No blocks found in this view. Try moving the map.':''}</p>
     {mapError && <button type="button" className={btn} onClick={()=>setRetry(n=>n+1)}>Retry map</button>}
     {!!current?.lots.length && <label className="block text-sm">Or choose a lot number
-      <select className="ml-2 min-h-11 max-w-full rounded border bg-white px-2 text-charcoal" value={current.lots.some(l=>l.id===selected?.id)?selected?.id:''} onChange={e=>{const lot=current.lots.find(l=>l.id===e.target.value);setSelected(lot);if(lot)onPick?.(lot)}}>
+      <select className="ml-2 min-h-11 max-w-full rounded border bg-white px-2 text-charcoal" value={current.lots.some(l=>l.id===selected?.id)?selected?.id:''} onChange={e=>{const lot=current.lots.find(l=>l.id===e.target.value);if(lot)choose.current(lot);else setSelected(undefined)}}>
         <option value="">Choose a lot</option>{current.lots.map(l=><option key={l.id} value={l.id}>{l.id}</option>)}
       </select>
     </label>}
@@ -95,7 +155,7 @@ function LotPicker({address,suburb,onPick}:{address:string;suburb:string;onPick?
       <strong>{selected.area===null?'Recorded block size unavailable':`Whole block: ${fmt.format(selected.area)} m²`}</strong>
       <div className="text-xs">Lot/plan: {selected.id}. For properties with more than one lot, this is the selected lot only.</div>
     </div>}
-    <p className="text-xs">Map guide only, not a survey. Source: <a className="underline" href={LOT_SOURCE} target="_blank" rel="noreferrer">State of Queensland, land parcel records</a> (<a className="underline" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>).</p>
+    <p className="text-xs">The area shown is the whole block, not just the lawn. Map guide only, not a survey. Source: <a className="underline" href={LOT_SOURCE} target="_blank" rel="noreferrer">State of Queensland, land parcel records</a> (<a className="underline" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>).</p>
   </div>;
 }
 export function WholeBlockMap({address,suburb,onPick,label}:{address:string;suburb:string;onPick?:(lot:Lot)=>void;label?:string}) {
