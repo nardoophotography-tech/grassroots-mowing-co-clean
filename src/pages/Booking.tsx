@@ -1,3 +1,4 @@
+import { WholeBlockMap } from '@/components/WholeBlockMap';
 import { BookingContact } from '@/components/BookingContact';
 import { PUBLIC_MOWING_EXTRAS, mowingExtra, mowingQuoteNotes } from '@/utils/mowingExtras';
 import { calculatePublicLawnPrice, mountIsaStandardRate } from '@/services/publicLawnPricing';
@@ -450,6 +451,8 @@ export const Booking = () => {
 
 
                 </div>
+
+                {!requestedQuote && <WholeBlockMap address={manualAddress} suburb={watchedValues.suburb || ''} />}
 
                 <Button
                   type="button"
