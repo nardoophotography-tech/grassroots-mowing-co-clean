@@ -41,7 +41,7 @@ function ShareGrassRoots() {
     <div className="mt-1 flex min-w-0 flex-col items-center">
       <button type="button" onClick={share}
         className="inline-flex min-h-11 items-center gap-2 rounded-md px-3 text-sm font-semibold text-white underline underline-offset-4 hover:bg-black/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">
-        <Share2 size={16} aria-hidden="true" /> Share GrassRoots
+        <Share2 size={16} aria-hidden="true" /> Share GrassRoots with friends
       </button>
       <div role="status" className="max-w-full text-sm">
         {feedback === 'copied' && 'Link copied. Paste it into a message to share.'}
@@ -121,6 +121,10 @@ export const LandingPage = () => {
             <Link to="/packages" className="inline-flex min-h-11 items-center rounded-md font-semibold underline underline-offset-4 focus-visible:outline focus-visible:outline-2">All service details</Link>
           </div>
           <p className="mt-1 text-sm leading-relaxed text-charcoal/85">Acreage, garden work, and extras are quoted separately.</p>
+          <p className="mt-4 text-sm leading-relaxed">
+            <Link to="/booking?package=custom&amp;visit=contactless" className="font-bold underline underline-offset-4">Request a contactless visit</Link>
+            {' '}if you won’t be home. We’ll agree on access and payment before the visit.
+          </p>
         </section>
       </main>
 

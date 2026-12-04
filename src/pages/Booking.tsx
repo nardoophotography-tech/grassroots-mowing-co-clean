@@ -6,7 +6,7 @@ import * as React from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
-import { useSearchParams, useNavigate } from 'react-router-dom';
+import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { useJobs, useClients, useSettings, useBookingSettings } from '@/hooks/useFirebase';
@@ -68,6 +68,7 @@ type BookingFormValues = z.infer<typeof bookingSchema>;
 export const Booking = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const contactlessRequest = searchParams.get('package') === 'custom' && searchParams.get('visit') === 'contactless';
   const { user, profile } = useAuth();
   const { jobs, addJob } = useJobs();
   const { addClient } = useClients();
@@ -84,7 +85,7 @@ export const Booking = () => {
   // to 'one_off' unless the URL param provides an override (e.g. ?type=asset_management).
   const initialExtra = mowingExtra(searchParams.get('extra'));
   const [quoteExtras,setQuoteExtras] = React.useState<string[]>(initialExtra ? [initialExtra.id] : []);
-  const [step, setStep] = React.useState(initialExtra ? 2 : 1);
+  const [step, setStep] = React.useState(initialExtra || contactlessRequest ? 2 : 1);
   const [requestedQuote, setRequestedQuote] = React.useState(Boolean(initialExtra) ||
     mowingService(searchParams.get('package') || '').quoteOnly);
   const submitLock = React.useRef(false);
@@ -235,7 +236,7 @@ export const Booking = () => {
         },
         recurringSchedule: 'one-off' as any,
         description: `${kind === 'quote' ? 'Website Quote Request' : 'Website Booking'}: ${snapshot.packageName}`,
-        notes: kind === 'quote' ? mowingQuoteNotes(quoteExtras,data.notes || '') : (data.notes || ''),
+        notes: kind === 'quote' ? mowingQuoteNotes(quoteExtras, contactlessRequest ? 'Contactless visit requested.\n' + (data.notes || '') : (data.notes || '')) : (data.notes || ''),
         createdAt: Date.now(),
         updatedAt: Date.now()
       };
@@ -404,6 +405,9 @@ export const Booking = () => {
                 <span className="text-sm leading-relaxed text-charcoal/80">For acreage, heavy clean-ups or custom work. Tell us what you need. No date or payment needed.</span>
                 <span className="mt-auto font-bold text-primary flex items-center gap-2">Start quote request <ChevronRight className="h-4 w-4" aria-hidden="true" /></span>
               </button>
+              <p className="text-sm leading-relaxed sm:col-span-2">
+                Won’t be home? <Link to="/booking?package=custom&amp;visit=contactless" reloadDocument className="font-semibold underline underline-offset-4">Request a contactless visit</Link>.
+              </p>
             </section>
           )}
 
@@ -416,6 +420,11 @@ export const Booking = () => {
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-4 pt-4 px-4 pb-6">
+                {requestedQuote && contactlessRequest && (
+                  <p className="rounded-lg border border-ochre/30 bg-cream p-3 text-sm">
+                    <strong>Contactless visit requested.</strong> You don’t need to be home. We’ll agree on access and payment before the visit.
+                  </p>
+                )}
                 <p className="text-sm text-charcoal/80">Give us a mobile number or email. You don’t need both.</p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1">
@@ -675,7 +684,7 @@ export const Booking = () => {
                     ))}
                   </fieldset>
                   <Label htmlFor="quote-notes">What work do you need?</Label>
-                  <Textarea id="quote-notes" {...register('notes')} aria-invalid={!!errors.notes} aria-describedby={errors.notes ? 'intake-notes-error' : undefined} placeholder="Tell us the size, condition and access so we can price the work." />
+                  <Textarea id="quote-notes" {...register('notes')} aria-invalid={!!errors.notes} aria-describedby={errors.notes ? 'intake-notes-error' : undefined} placeholder={contactlessRequest ? "Tell us what needs mowing and how we can access it. Please leave out gate codes." : "Tell us the size, condition and access so we can price the work."} />
                   {errors.notes?.message && <p id="intake-notes-error" role="alert" className="text-sm text-deep-red">{errors.notes.message}</p>}
                 </div>}
                 {!isQuote && !bookingsOpen ? (
