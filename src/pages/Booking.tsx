@@ -1,5 +1,4 @@
 import { WholeBlockMap } from '@/components/WholeBlockMap';
-import { BookingContact } from '@/components/BookingContact';
 import { PUBLIC_MOWING_EXTRAS, mowingExtra, mowingQuoteNotes } from '@/utils/mowingExtras';
 import { calculatePublicLawnPrice, mountIsaStandardRate } from '@/services/publicLawnPricing';
 import { mowingService } from '@/utils/mowingServiceCatalog';
@@ -705,7 +704,6 @@ export const Booking = () => {
           )}
 
         </form>
-        {step === 1 && <BookingContact className="mx-auto mt-4 max-w-xl" />}
       </div>
     </div>
   );

@@ -1,4 +1,3 @@
-import { BookingContact } from '@/components/BookingContact';
 import * as React from 'react';
 import { useSearchParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import { CheckCircle, Home, ShieldCheck, ArrowLeft, Loader2, Download, FileText } from 'lucide-react';
@@ -53,7 +52,6 @@ export const BookingSuccess = () => {
         <h1 className="text-3xl font-serif text-charcoal mb-4">Quote request received</h1>
         <p className="text-charcoal/80 mb-4">We’ll review the work and get back to you. No time has been booked and no payment is due.</p>
         {jobId && <p className="mb-6 text-sm">Reference: <strong>{jobId.slice(-8).toUpperCase()}</strong></p>}
-        <BookingContact className="mb-5" />
         <Link to="/" className="text-primary underline">Back to GrassRoots</Link>
       </section>
     </main>
@@ -72,7 +70,6 @@ export const BookingSuccess = () => {
         <h1 className="text-3xl font-serif text-charcoal mb-4">We couldn’t verify this request</h1>
         <p className="text-charcoal/80 mb-4">This doesn’t mean your booking failed. If you just submitted it, check for a message from GrassRoots or contact us before trying again.</p>
         {(jobId || invoiceId) && <p className="mb-5 text-sm">Reference: {(jobId || invoiceId)!.slice(-8).toUpperCase()}</p>}
-        <BookingContact className="mb-5" />
         <Link to="/" className="text-primary underline">Back to GrassRoots</Link>
       </section>
     </main>
@@ -147,7 +144,6 @@ export const BookingSuccess = () => {
         </div>
 
         {!isPaid && !paidOnArrival && <PaymentOptions className="mb-8 text-left" />}
-        {receipt === 'booking' && <BookingContact className="mb-6" />}
 
         <div className="space-y-3">
           {data?.invoicePdfUrl ? (
