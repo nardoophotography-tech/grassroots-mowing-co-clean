@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Share2 } from 'lucide-react';
 import AppLogo from '@/components/AppLogo';
-import { BookingContact } from '@/components/BookingContact';
 import { PRICING_RULES } from '@/constants';
 import { useSettings } from '@/hooks/useFirebase';
 import { mountIsaStandardRate } from '@/services/publicLawnPricing';
@@ -123,10 +122,6 @@ export const LandingPage = () => {
           </div>
           <p className="mt-1 text-sm leading-relaxed text-charcoal/85">Acreage, garden work, and extras are quoted separately.</p>
         </section>
-
-        <div className="mx-auto max-w-5xl px-4 pb-7 sm:px-6 sm:pb-10">
-          <BookingContact />
-        </div>
       </main>
 
       <footer className="border-t border-ochre/25 bg-charcoal px-4 py-6 text-white sm:px-6">
