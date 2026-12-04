@@ -1,3 +1,4 @@
+import { calculatePublicLawnPrice, mountIsaStandardRate } from '@/services/publicLawnPricing';
 import { mowingService } from '@/utils/mowingServiceCatalog';
 import * as React from 'react';
 import { useForm } from 'react-hook-form';
@@ -157,7 +158,7 @@ export const Booking = () => {
 
   const calculateEstimate = () => {
     const rules = settings?.pricing || { base: {}, addOns: {} };
-    return calculateServicePrice(
+    return calculatePublicLawnPrice(
       rules,
       watchedValues.serviceType || 'standard_yard',
       watchedValues.clientType,
@@ -606,13 +607,10 @@ export const Booking = () => {
                       })
                       .sort((a: any, b: any) => (a[1].displayOrder || 0) - (b[1].displayOrder || 0))
                       .map(([id, detail]: [string, any]) => {
-                        const priceResult = calculateBookingPrice(
-                          id,
-                          watchedValues.clientType || 'one_off',
-                          settings.pricing
-                        );
+                        const fixedRate = mountIsaStandardRate(id);
                         const service = mowingService(id, detail.name, detail.publicDescription || detail.description);
-                        const isCalculated = intakeKind(requestedQuote, id, priceResult.pricingStatus !== 'calculated') === 'booking';
+                        const isCalculated = fixedRate !== undefined &&
+                          intakeKind(requestedQuote, id, watchedValues.conditionFactors.obstacles==='high') === 'booking';
                         return (
                           <button
                             key={id}
@@ -625,7 +623,7 @@ export const Booking = () => {
                             
                             <div className="mt-auto flex flex-col">
                               {isCalculated ? (
-                                <span className="text-xs font-black text-primary">${priceResult.estimatedTotal.toFixed(0)} incl. GST</span>
+                                <span className="text-xs font-black text-primary">${fixedRate?.toFixed(0)} incl. GST</span>
                               ) : (
                                 <span className="text-xs font-black text-primary">Quote required</span>
                               )}
@@ -641,6 +639,13 @@ export const Booking = () => {
                     <p className="text-sm font-bold text-gray-500">No booking packages are currently available.<br/>Please contact GrassRoots Mowing Co.</p>
                   </div>
                 )}
+
+                <p className="text-sm text-charcoal/80">Fixed residential prices include mowing, edging and blowing paths clear. Ask for a quote for extras, difficult access or overgrown grass.</p>
+                {!requestedQuote && <label className="flex gap-2 items-center text-sm">
+                  <input type="checkbox" checked={watchedValues.conditionFactors.obstacles==='high'}
+                    onChange={e=>setValue('conditionFactors.obstacles',e.target.checked?'high':'low')} />
+                  I need extra work, or the lawn is overgrown or hard to access
+                </label>}
 
                 <Button 
                   type="button" 

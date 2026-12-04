@@ -1,3 +1,4 @@
+import { calculatePublicLawnPrice } from '../services/publicLawnPricing.js';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { FieldValue, type Firestore, type Transaction } from 'firebase-admin/firestore';
@@ -189,7 +190,7 @@ export async function reservePublicBooking(db: Firestore, input: unknown, userId
     });
     // Tier pricing is not trusted solely because a guest typed a URL parameter.
     const clientType=userId?r.clientType:'one_off';
-    const snapshot=calculateServicePrice(settings.pricing,r.servicePackage,clientType,r.serviceGrade,r.conditionFactors,addOns,'standard',r.squareFootage);
+    const snapshot=calculatePublicLawnPrice(settings.pricing,r.servicePackage,clientType,r.serviceGrade,r.conditionFactors,addOns,'standard',r.squareFootage);
     if (intakeKind(false,r.servicePackage,snapshot.isQuoteRequired)==='quote') throw new PublicBookingError('INVALID_REQUEST','This service needs a quote, not a booking.');
     if (Math.round(snapshot.total*100)!==r.expectedPriceCents) throw new PublicBookingError('PRICE_CHANGED','The price has changed. Refresh the booking page and review the new price before booking.');
     await ensureRun(tx,db,run,r.date,suburb,r.timeSlot,nowMs);

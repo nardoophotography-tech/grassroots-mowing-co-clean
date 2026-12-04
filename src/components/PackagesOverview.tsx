@@ -3,7 +3,7 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useSettings } from '@/hooks/useFirebase';
 import { deriveGstFromInclusive } from '@/utils/money';
-import { calculateBookingPrice } from '@/utils/pricing';
+import { mountIsaStandardRate } from '@/services/publicLawnPricing';
 import { Button } from '@/components/ui/Button';
 import { CheckCircle2, Plus, ArrowRight, Info } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -90,10 +90,10 @@ export const PackagesOverview = () => {
         {/* Package Cards Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 gap-8">
           {packages.map(([id, pkg]: [string, any]) => {
-            const price = calculateBookingPrice(id,'one_off',settings.pricing);
-            const priceDetails = deriveGstFromInclusive(price.estimatedTotal);
+            const fixedRate = mountIsaStandardRate(id);
+            const priceDetails = deriveGstFromInclusive(fixedRate ?? 0);
             const service = mowingService(id, pkg.name, pkg.publicDescription || pkg.description);
-            const isCustom = service.quoteOnly || price.pricingStatus !== 'calculated';
+            const isCustom = service.quoteOnly || fixedRate === undefined;
 
             return (
               <div key={id} className="flex flex-col bg-white rounded-[40px] shadow-lg border border-border overflow-hidden group hover:border-secondary/30 transition-all duration-300">
@@ -117,7 +117,7 @@ export const PackagesOverview = () => {
                    ) : (
                      <div className="space-y-1">
                        <div className="flex justify-between items-end">
-                         <p className="text-[10px] font-black uppercase tracking-widest text-white/50">Starting Subtotal</p>
+                         <p className="text-[10px] font-black uppercase tracking-widest text-white/50">Subtotal</p>
                          <p className="text-[12px] font-bold">${priceDetails.subtotal.toFixed(2)}</p>
                        </div>
                        <div className="flex justify-between items-end">
@@ -125,7 +125,7 @@ export const PackagesOverview = () => {
                          <p className="text-[12px] font-bold">${priceDetails.gstAmount.toFixed(2)}</p>
                        </div>
                        <div className="pt-2 mt-2 border-t border-white/10 flex justify-between items-center">
-                         <p className="text-[12px] font-black uppercase tracking-widest text-secondary">Starting Total</p>
+                         <p className="text-[12px] font-black uppercase tracking-widest text-secondary">Fixed standard price</p>
                          <p className="text-3xl font-black">${priceDetails.totalIncludingGst.toFixed(2)}</p>
                        </div>
                      </div>
