@@ -76,7 +76,9 @@ export const BookingSuccess = () => {
   );
 
   const isPaid = data?.paymentStatus === 'paid' || data?.paymentStatus === 'successful' || data?.status === 'paid';
-  const paidOnArrival = (data?.paymentStatus === 'pending-cash' || data?.paymentMethod === 'cash') && !isPaid;
+  const verifiedCashAcknowledgement = !data && receipt === 'booking' && jobId &&
+    acknowledged?.id === jobId && acknowledged?.kind === 'booking' && acknowledged.payOnArrival === true;
+  const paidOnArrival = !isPaid && (data?.paymentStatus === 'pending-cash' || data?.paymentMethod === 'cash' || verifiedCashAcknowledgement);
   return (
     <div className="min-h-screen bg-cream flex items-center justify-center p-6 relative overflow-hidden">
       <div className="absolute top-4 left-4 flex gap-2 z-20">
@@ -141,7 +143,7 @@ export const BookingSuccess = () => {
           </div>
         </div>
 
-        {!isPaid && <PaymentOptions className="mb-8 text-left" />}
+        {!isPaid && !paidOnArrival && <PaymentOptions className="mb-8 text-left" />}
 
         <div className="space-y-3">
           {data?.invoicePdfUrl ? (

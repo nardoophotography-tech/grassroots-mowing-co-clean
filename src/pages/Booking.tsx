@@ -19,7 +19,7 @@ import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 import { SUBURBS, ADD_ON_LABELS, CLIENT_TYPE_LABELS } from '@/constants';
 import { format, addDays, getDay } from 'date-fns';
 import { motion } from 'motion/react';
-import { CheckCircle2, ChevronRight, MapPin, Calendar, Users, CreditCard, DollarSign, ArrowLeft, Zap, Sparkles, Building2, ClipboardList } from 'lucide-react';
+import { CheckCircle2, ChevronRight, MapPin, Calendar, Users, ArrowLeft, Zap, Sparkles, Building2, ClipboardList } from 'lucide-react';
 import { AboriginalFlagBadge } from '@/components/AboriginalFlagBadge';
 import { cn } from '@/lib/utils';
 import { Mythos } from '@/lib/mythos';
@@ -31,7 +31,6 @@ import { calculateBookingPrice } from '@/utils/pricing';
 import { notificationService } from '@/services/notificationService';
 import { GrassRootsGuardian } from '@/components/GrassRootsGuardian';
 import { intakeFields, intakeKind, validBookingMobile } from '@/utils/bookingIntake';
-import { PaymentOptions } from '@/components/PaymentOptions';
 
 const bookingSchema = z.object({
   name: z.string().trim().min(1, 'Enter your first name.'),
@@ -92,8 +91,7 @@ export const Booking = () => {
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [slotMessage, setSlotMessage] = React.useState('');
   const [slotSuggestion,setSlotSuggestion] = React.useState<{date:string;timeSlot:'morning'|'afternoon'}>();
-  const [paymentMethod, setPaymentMethod] = React.useState<'card' | 'cash'>('card');
-  const [createdJobId, setCreatedJobId] = React.useState<string | null>(null);
+  const savedJob = React.useRef(false);
 
   const [publicJobs, setPublicJobs] = React.useState<any[]>([]);
 
@@ -178,7 +176,7 @@ export const Booking = () => {
     const snapshot = calculateEstimate();
 
     const kind = intakeKind(requestedQuote, data.serviceType, snapshot.isQuoteRequired);
-    if (submitLock.current || createdJobId || step !== 5) return;
+    if (submitLock.current || savedJob.current || step !== 5) return;
     if (kind === 'quote' && !data.notes?.trim()) {
       setError('notes', {message:'Tell us briefly what work you need.'}, {shouldFocus:true});
       return;
@@ -243,6 +241,7 @@ export const Booking = () => {
 
       let jobId: string;
       let replayed=false;
+      let payOnArrival=false;
       if (kind === 'quote') {
         jobId = await addJob(jobData, {notify:false});
       } else {
@@ -275,10 +274,11 @@ export const Booking = () => {
         }
         jobId=result.jobId;
         replayed=Boolean(result.replayed);
+        payOnArrival=result.payOnArrival===true;
       }
       if (!jobId) throw new Error('Could not verify that your request was saved.');
 
-      setCreatedJobId(jobId);
+      savedJob.current=true;
 
       try {
         await notificationService.notifyRole(
@@ -298,77 +298,15 @@ export const Booking = () => {
         navigate(`/booking-success?kind=quote&jobId=${encodeURIComponent(jobId)}`, {state:{receipt:{id:jobId,kind:'quote'}}});
         return;
       }
-      if (!replayed) void notificationService.triggerNotification('booking-confirmed', { ...jobData, id: jobId }).catch(err => console.warn('[Booking] Confirmation unavailable', err));
-      if (data.clientType === 'one_off') {
-         setStep(6);
-      } else {
-        navigate(`/booking-success?jobId=${encodeURIComponent(jobId)}`, {state:{receipt:{id:jobId,kind:'booking'}}});
-      }
+      if (!replayed) void notificationService.triggerNotification('booking-confirmed', {
+        ...jobData, id: jobId, ...(payOnArrival ? {paymentMethod:'cash',paymentStatus:'pending-cash'} : {}),
+      }).catch(err => console.warn('[Booking] Confirmation unavailable', err));
+      navigate(`/booking-success?jobId=${encodeURIComponent(jobId)}`, {state:{receipt:{id:jobId,kind:'booking',payOnArrival}}});
     } catch (error: any) {
       console.error('Booking Process Error:', error);
       toast.error(error.message || 'The booking system encountered an operational hurdle.');
     } finally {
       submitLock.current = false;
-      setIsSubmitting(false);
-    }
-  };
-
-  const handlePaymentSelection = async () => {
-    setIsSubmitting(true);
-    try {
-      const data = watchedValues;
-      const snapshot = calculateEstimate();
-      
-      if (paymentMethod === 'card') {
-        const response = await fetch('/api/create-checkout-session', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            jobId: createdJobId,
-            clientName: data.name,
-            clientEmail: data.email,
-            serviceType: data.serviceType,
-            clientType: data.clientType,
-            serviceGrade: data.serviceGrade,
-            conditionFactors: data.conditionFactors,
-            addOns: data.addOns.filter(a => a.selected).map(a => ({ id: a.id, name: a.name, price: a.price })),
-            pricingSnapshot: {
-              ...snapshot,
-              addOns: data.addOns.filter(a => a.selected).map(a => ({ id: a.id, name: a.name, price: a.price }))
-            }
-          })
-        });
-
-        if (!response.ok) {
-          const errorData = await response.json();
-          throw new Error(`Stripe Portal Error: ${errorData.error || 'Unknown error'}`);
-        }
-
-        const { url } = await response.json();
-        if (url) {
-          window.location.href = url;
-          return;
-        } else {
-          throw new Error('Stripe failed to return a valid checkout URL.');
-        }
-      } else {
-        const response = await fetch('/api/confirm-cash-payment', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            jobId: createdJobId,
-            clientName: data.name,
-            clientEmail: data.email,
-            pricingSnapshot: { ...snapshot }
-          })
-        });
-
-        if (!response.ok) throw new Error('Failed to confirm cash payment.');
-        navigate(`/booking-success?jobId=${encodeURIComponent(createdJobId!)}`, {state:{receipt:{id:createdJobId,kind:'booking'}}});
-      }
-    } catch (err: any) {
-      toast.error(err.message);
-    } finally {
       setIsSubmitting(false);
     }
   };
@@ -409,11 +347,10 @@ export const Booking = () => {
           <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,43%)] items-center gap-x-1 sm:gap-x-5">
             <div className="min-w-0">
             <Button variant="ghost" size="sm"
-              aria-label={step === 1 || step === 6 ? 'Back to GrassRoots home' : 'Back one step'}
+              aria-label={step === 1 ? 'Back to GrassRoots home' : 'Back one step'}
               onClick={() => {
                 if (step === 1) navigate('/');
                 else if (step === 5) setStep(requestedQuote ? 2 : isQuote ? 3 : 4);
-                else if (step === 6) navigate('/');
                 else setStep(step - 1);
               }}
               className="text-white hover:bg-white/10 h-11 w-11 rounded-full border border-white/25 p-0">
@@ -716,6 +653,7 @@ export const Booking = () => {
                               <span className="text-[10px] font-black text-primary uppercase tracking-[0.2em] italic">Total (inc. GST)</span>
                               <span className="text-xl font-black text-primary">${est.total.toFixed(2)}</span>
                             </div>
+                            {watchedValues.clientType === 'one_off' && <p className="text-sm font-semibold text-charcoal mt-2">Cash on arrival. Nothing is charged online.</p>}
                           </>
                         )}
                       </div>
@@ -762,33 +700,6 @@ export const Booking = () => {
             </Card>
           )}
 
-          {step === 6 && (
-            <Card className="border-border shadow-premium rounded-[32px] overflow-hidden bg-surface/80 backdrop-blur-sm">
-              <CardHeader className="bg-charcoal py-4 border-b border-border">
-                <CardTitle className="flex items-center gap-2 font-black text-white uppercase tracking-tight italic text-sm">
-                  <CreditCard size={16} className="text-primary" />
-                  Payment
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4 pt-6 px-4 pb-6 text-center">
-                <PaymentOptions className="text-left" />
-
-                <div className="grid grid-cols-2 gap-3">
-                   <button type="button" onClick={() => setPaymentMethod('cash')} className={cn("p-6 rounded-2xl border-2 flex flex-col items-center gap-2", paymentMethod === 'cash' ? "border-secondary bg-secondary/5" : "border-border")}>
-                     <DollarSign size={24} />
-                     <span className="text-[10px] font-black uppercase tracking-tight italic">CASH ON ARRIVAL</span>
-                   </button>
-                   <button type="button" onClick={() => setPaymentMethod('card')} className={cn("p-6 rounded-2xl border-2 flex flex-col items-center gap-2", paymentMethod === 'card' ? "border-secondary bg-secondary/5" : "border-border")}>
-                     <CreditCard size={24} />
-                     <span className="text-[10px] font-black uppercase tracking-tight italic">ONLINE CARD</span>
-                   </button>
-                </div>
-                <Button type="button" onClick={handlePaymentSelection} isLoading={isSubmitting} className="w-full bg-secondary h-14 rounded-full font-black uppercase tracking-[0.2em] text-[11px] mt-6 italic">
-                   {paymentMethod === 'cash' ? 'Confirm pay on arrival' : 'Continue to card payment'}
-                </Button>
-              </CardContent>
-            </Card>
-          )}
         </form>
       </div>
     </div>

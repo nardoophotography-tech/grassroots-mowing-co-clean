@@ -173,7 +173,9 @@ export async function reservePublicBooking(db: Firestore, input: unknown, userId
     const prior=await tx.get(receipt);
     if (prior.exists) {
       if (prior.get('fingerprint')!==fingerprint) throw new PublicBookingError('REQUEST_CHANGED','This booking was already submitted. Check the original before trying again.');
-      return {jobId:prior.get('jobId') as string,replayed:true};
+      const originalId=prior.get('jobId') as string;
+      const original=await tx.get(db.collection('jobs').doc(originalId));
+      return {jobId:originalId,replayed:true,payOnArrival:original.get('paymentStatus')==='pending-cash'};
     }
     const run=await loadRun(tx,db,r.date);
     const {settings,policy,lock}=run;
@@ -190,6 +192,7 @@ export async function reservePublicBooking(db: Firestore, input: unknown, userId
     });
     // Tier pricing is not trusted solely because a guest typed a URL parameter.
     const clientType=userId?r.clientType:'one_off';
+    const payOnArrival=clientType==='one_off';
     const snapshot=calculatePublicLawnPrice(settings.pricing,r.servicePackage,clientType,r.serviceGrade,r.conditionFactors,addOns,'standard',r.squareFootage);
     if (intakeKind(false,r.servicePackage,snapshot.isQuoteRequired)==='quote') throw new PublicBookingError('INVALID_REQUEST','This service needs a quote, not a booking.');
     if (Math.round(snapshot.total*100)!==r.expectedPriceCents) throw new PublicBookingError('PRICE_CHANGED','The price has changed. Refresh the booking page and review the new price before booking.');
@@ -209,9 +212,11 @@ export async function reservePublicBooking(db: Firestore, input: unknown, userId
       basePrice:snapshot.basePrice,gradeAdjustment:snapshot.gradeAdjustment,conditionSurcharge:snapshot.conditionSurcharge,
       addOnTotal:snapshot.addOnTotal,urgencySurcharge:snapshot.urgencySurcharge,price:snapshot.total,
       pricingSnapshot:{...snapshot,squareFootage:r.squareFootage,addOns},recurringSchedule:'one-off',
-      description:'Website Booking: '+snapshot.packageName,notes:'',paymentStatus:'pending',source:'website_booking',
+      description:'Website Booking: '+snapshot.packageName,notes:'',
+      ...(payOnArrival ? {paymentMethod:'cash',paymentStatus:'pending-cash'} : {paymentStatus:'pending'}),
+      source:'website_booking',
       createdAt:nowMs,updatedAt:nowMs,
     });
-    return {jobId:job.id,replayed:false};
+    return {jobId:job.id,replayed:false,payOnArrival};
   });
 }

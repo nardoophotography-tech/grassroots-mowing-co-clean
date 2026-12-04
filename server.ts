@@ -395,6 +395,8 @@ async function startServer() {
       case 'lead-captured':
         const isConfirmed = stage === 'booking-confirmed';
         const isLead = stage === 'lead-captured';
+        const cashDue = isConfirmed && job?.paymentMethod === 'cash' && job?.paymentStatus === 'pending-cash';
+        const paid = job?.paymentStatus === 'paid' || job?.paymentStatus === 'successful';
         emailSubject = isConfirmed ? `Booking Confirmed: GrassRoots Mowing` : (isLead ? `Quote Request Received: GrassRoots Mowing` : `Service Request Received: GrassRoots Mowing`);
         const snapshot = job?.pricingSnapshot;
         const breakdownText = snapshot ? `
@@ -408,11 +410,11 @@ GST (10%): $${(snapshot.gst || 0).toFixed(2)}
 Total: $${(snapshot.total || 0).toFixed(2)}
 ` : `Total: $${(job?.price || 0).toFixed(2)}`;
 
-        emailContent = `Hi ${clientName},\n\n${isConfirmed ? "You're all booked in!" : (isLead ? 'We have received your quote request.' : 'We have received your service request.')}\n\nDate: ${dateStr}\nTime: ${job?.timeSlot || 'TBD'}\nLocation: ${job?.address || 'TBD'}\n\n${breakdownText}${pdfUrl ? `\n\nYou can download your Job Details & Quote here: ${pdfUrl}` : ''}\n\nView Portal: ${paymentLink || 'N/A'}\n\n${isConfirmed ? 'Thanks for choosing GrassRoots Mowing Co.' : 'We will review your request and get back to you shortly.'}\nGrassRoots Team\nops@grassrootsmowing.co`;
-        smsContent = `GrassRoots Mowing: ${isConfirmed ? "You're all booked in!" : 'Request Received'}\nTotal: $${(job?.price || 0).toFixed(2)}\nDate: ${dateStr}\nDetails: ${paymentLink || ''}${pdfUrl ? `\nPDF: ${pdfUrl}` : ''}`;
+        emailContent = `Hi ${clientName},\n\n${isConfirmed ? "You're all booked in!" : (isLead ? 'We have received your quote request.' : 'We have received your service request.')}\n\nDate: ${dateStr}\nTime: ${job?.timeSlot || 'TBD'}\nLocation: ${job?.address || 'TBD'}\n\n${breakdownText}${pdfUrl ? `\n\nYou can download your Job Details & Quote here: ${pdfUrl}` : ''}\n\n${cashDue ? 'Payment: Cash on arrival. Nothing has been paid online.' : `View Portal: ${paymentLink || 'N/A'}`}\n\n${isConfirmed ? 'Thanks for choosing GrassRoots Mowing Co.' : 'We will review your request and get back to you shortly.'}\nGrassRoots Team\nops@grassrootsmowing.co`;
+        smsContent = `GrassRoots Mowing: ${isConfirmed ? "You're all booked in!" : 'Request Received'}\nTotal: $${(job?.price || 0).toFixed(2)}\nDate: ${dateStr}\n${cashDue ? 'Cash on arrival.' : `Details: ${paymentLink || ''}`}${pdfUrl ? `\nPDF: ${pdfUrl}` : ''}`;
         adminEmailSubject = `NEW ${isConfirmed ? 'CONFIRMED' : (isLead ? 'QUOTE REQUEST' : 'PENDING')} JOB: ${clientName}`;
-        adminEmailContent = `A new ${isConfirmed ? 'paid' : 'pending'} job has been created.\n\nClient: ${clientName}\nService: ${job?.serviceType || job?.servicePackage || 'Service'}\nLocation: ${job?.address || 'TBD'}\nTotal: $${job?.price || 0}`;
-        adminSmsContent = `New ${isConfirmed ? 'paid' : (isLead ? 'quote req' : 'pending')} job: ${job?.serviceType || job?.servicePackage || 'Service'} at ${job?.address || 'TBD'}`;
+        adminEmailContent = `A new ${paid ? 'paid' : cashDue ? 'cash-on-arrival' : isConfirmed ? 'confirmed' : 'pending'} job has been created.\n\nClient: ${clientName}\nService: ${job?.serviceType || job?.servicePackage || 'Service'}\nLocation: ${job?.address || 'TBD'}\nTotal: $${job?.price || 0}`;
+        adminSmsContent = `New ${paid ? 'paid' : cashDue ? 'cash-on-arrival' : isConfirmed ? 'confirmed' : isLead ? 'quote req' : 'pending'} job: ${job?.serviceType || job?.servicePackage || 'Service'} at ${job?.address || 'TBD'}`;
         break;
 
       case 'quote-sent':
