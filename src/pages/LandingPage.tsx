@@ -142,6 +142,11 @@ export const LandingPage = () => {
             <Link to="/privacy" className="inline-flex min-h-11 items-center underline underline-offset-4">Privacy</Link>
             <Link to="/terms" className="inline-flex min-h-11 items-center underline underline-offset-4">Terms</Link>
           </nav>
+          <div className="mt-4 border-t border-white/20 pt-4 text-sm text-white/85">
+            <p>Designed and developed by Nardoo Photography.</p>
+            <p>© 2026 Nardoo Photography. All rights reserved.</p>
+            <Link to="/app-builds" className="inline-flex min-h-11 items-center font-semibold text-white underline underline-offset-4">Want an app like this?</Link>
+          </div>
         </div>
       </footer>
     </div>
