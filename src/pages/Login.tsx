@@ -294,7 +294,7 @@ export const Login = () => {
 
           {/* Guest / Quick Booking */}
           <button
-            onClick={() => navigate('/booking?type=one_off')}
+            onClick={() => navigate('/find-property')}
             className="w-full flex items-center gap-4 p-5 bg-secondary text-white rounded-2xl hover:bg-secondary/90 active:scale-95 transition-all shadow-lg text-left"
           >
             <div className="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center flex-shrink-0">

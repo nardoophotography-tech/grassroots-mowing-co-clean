@@ -90,7 +90,7 @@ export const LandingPage = () => {
             <p className="mt-2 text-base font-semibold" style={{color:'var(--color-sand)'}}>
               Aboriginal-led lawn mowing in {settings?.serviceLocation || 'Mount Isa'}
             </p>
-            <Link to="/booking?type=one_off" className={actionClass + ' mt-4 w-full max-w-xs bg-ochre text-charcoal hover:brightness-110'}>
+            <Link to="/find-property" className={actionClass + ' mt-4 w-full max-w-xs bg-ochre text-charcoal hover:brightness-110'}>
               Book a Service <ArrowRight size={18} aria-hidden="true" />
             </Link>
             <ShareGrassRoots />

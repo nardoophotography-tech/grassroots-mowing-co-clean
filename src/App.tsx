@@ -46,6 +46,7 @@ import { BookingSuccess } from '@/pages/BookingSuccess';
 import { InvoiceList } from '@/pages/InvoiceList';
 import { InvoicePayment } from '@/pages/InvoicePayment';
 import { LandingPage } from '@/pages/LandingPage';
+import { PropertyFirst } from '@/pages/PropertyFirst';
 import { AppBuilds } from '@/pages/AppBuilds';
 import { Login } from '@/pages/Login';
 import EquipmentRegister from '@/pages/EquipmentRegister';
@@ -226,6 +227,7 @@ const AppContent = () => {
       <Routes>
         <Route path="/" element={<LandingPage />} />
         <Route path="/app-builds" element={<AppBuilds />} />
+        <Route path="/find-property" element={<PropertyFirst />} />
         <Route path="/welcome" element={<LandingPage />} />
         <Route path="/onboarding" element={<EmployeeOnboarding />} />
         <Route path="/staff-entry" element={<Navigate to="/login?intendedRole=staff" replace />} />

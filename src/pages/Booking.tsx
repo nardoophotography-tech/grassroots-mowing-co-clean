@@ -1,3 +1,4 @@
+import { standardPackageForBlock } from '@/utils/propertyPricing';
 import { WholeBlockMap } from '@/components/WholeBlockMap';
 import { PUBLIC_MOWING_EXTRAS, mowingExtra, mowingQuoteNotes } from '@/utils/mowingExtras';
 import { calculatePublicLawnPrice, mountIsaStandardRate } from '@/services/publicLawnPricing';
@@ -6,7 +7,7 @@ import * as React from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
-import { useSearchParams, useNavigate, Link } from 'react-router-dom';
+import { useSearchParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { useJobs, useClients, useSettings, useBookingSettings } from '@/hooks/useFirebase';
@@ -68,6 +69,12 @@ type BookingFormValues = z.infer<typeof bookingSchema>;
 export const Booking = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const candidate = useLocation().state?.property;
+  const selectedPackage = searchParams.get('package');
+  const property = candidate && typeof candidate.street === 'string' && candidate.street.trim().length > 2 &&
+    typeof candidate.suburb === 'string' && candidate.suburb.trim().length > 1 && /^[A-Z0-9]{2,20}$/i.test(candidate.lotId) &&
+    (selectedPackage === 'custom' || (typeof selectedPackage === 'string' && standardPackageForBlock(candidate.area) === selectedPackage))
+    ? candidate as { street:string; suburb:string; lotId:string; area:number|null } : undefined;
   const contactlessRequest = searchParams.get('package') === 'custom' && searchParams.get('visit') === 'contactless';
   const { user, profile } = useAuth();
   const { jobs, addJob } = useJobs();
@@ -85,7 +92,7 @@ export const Booking = () => {
   // to 'one_off' unless the URL param provides an override (e.g. ?type=asset_management).
   const initialExtra = mowingExtra(searchParams.get('extra'));
   const [quoteExtras,setQuoteExtras] = React.useState<string[]>(initialExtra ? [initialExtra.id] : []);
-  const [step, setStep] = React.useState(initialExtra || contactlessRequest ? 2 : 1);
+  const [step, setStep] = React.useState(initialExtra || contactlessRequest || property ? 2 : 1);
   const [requestedQuote, setRequestedQuote] = React.useState(Boolean(initialExtra) ||
     mowingService(searchParams.get('package') || '').quoteOnly);
   const submitLock = React.useRef(false);
@@ -113,7 +120,8 @@ export const Booking = () => {
     defaultValues: {
       name: profile?.displayName || '',
       email: profile?.email || '',
-      phone: '', 
+      phone: '',
+      suburb: property?.suburb,
       timeSlot: 'morning',
       runType: 'Morning Run',
       clientType: (searchParams.get('type') as any) || 'one_off',
@@ -142,7 +150,7 @@ export const Booking = () => {
 
   const watchedValues = watch();
 
-  const [manualAddress, setManualAddress] = React.useState('');
+  const [manualAddress, setManualAddress] = React.useState(property?.street || '');
   
   React.useEffect(() => {
     if (watchedValues.location?.address && !manualAddress) {
@@ -236,7 +244,7 @@ export const Booking = () => {
         },
         recurringSchedule: 'one-off' as any,
         description: `${kind === 'quote' ? 'Website Quote Request' : 'Website Booking'}: ${snapshot.packageName}`,
-        notes: kind === 'quote' ? mowingQuoteNotes(quoteExtras, contactlessRequest ? 'Contactless visit requested.\n' + (data.notes || '') : (data.notes || '')) : (data.notes || ''),
+        notes: kind === 'quote' ? mowingQuoteNotes(quoteExtras, [contactlessRequest ? 'Contactless visit requested.' : '', property ? 'Selected property: ' + property.street + ', ' + property.suburb + ' (lot ' + property.lotId + ').' : '', data.notes || ''].filter(Boolean).join('\n')) : (data.notes || ''),
         createdAt: Date.now(),
         updatedAt: Date.now()
       };
@@ -353,6 +361,8 @@ export const Booking = () => {
               onClick={() => {
                 if (step === 1) navigate('/');
                 else if (step === 5) setStep(requestedQuote ? 2 : isQuote ? 3 : 4);
+                else if (property && step === 2) navigate('/find-property');
+                else if (property && step === 4) setStep(2);
                 else setStep(step - 1);
               }}
               className="text-white hover:bg-white/10 h-11 w-11 rounded-full border border-white/25 p-0">
@@ -447,20 +457,21 @@ export const Booking = () => {
                 <div className="space-y-3 pt-2">
                   {!requestedQuote && <div className="space-y-1">
                     <Label htmlFor="intake-address" className="text-charcoal/90 font-bold text-sm tracking-normal sm:font-black sm:uppercase sm:text-[8px] sm:tracking-[0.2em] sm:italic">Property address</Label>
-                    <Input id="intake-address" autoComplete="street-address" value={manualAddress} onChange={(e) => setManualAddress(e.target.value)} className="w-full h-11 text-xs font-bold rounded-xl" placeholder="e.g. 12 Simpson Street" aria-invalid={!!errors.location} aria-describedby={errors.location ? 'intake-address-error' : undefined} />
+                    <Input id="intake-address" readOnly={!!property} autoComplete="street-address" value={manualAddress} onChange={(e) => setManualAddress(e.target.value)} className="w-full h-11 text-xs font-bold rounded-xl" placeholder="e.g. 12 Simpson Street" aria-invalid={!!errors.location} aria-describedby={errors.location ? 'intake-address-error' : undefined} />
                     {errors.location?.message && <p id="intake-address-error" role="alert" className="text-sm text-deep-red">{String(errors.location.message)}</p>}
                   </div>}
 
                   <div className="space-y-1">
                     <Label htmlFor="intake-suburb" className="text-charcoal/90 font-bold text-sm tracking-normal sm:font-black sm:uppercase sm:text-[8px] sm:tracking-[0.2em] sm:italic">Suburb</Label>
-                    <Input id="intake-suburb" aria-invalid={!!errors.suburb} aria-describedby={errors.suburb ? 'intake-suburb-error' : undefined} {...register('suburb')} className="w-full h-11 text-xs font-bold rounded-xl" placeholder="e.g. Mount Isa" />
+                    <Input id="intake-suburb" readOnly={!!property} aria-invalid={!!errors.suburb} aria-describedby={errors.suburb ? 'intake-suburb-error' : undefined} {...register('suburb')} className="w-full h-11 text-xs font-bold rounded-xl" placeholder="e.g. Mount Isa" />
                   {errors.suburb?.message && <p id="intake-suburb-error" role="alert" className="text-sm text-deep-red">{errors.suburb.message}</p>}
                   </div>
 
 
                 </div>
 
-                {!requestedQuote && <WholeBlockMap address={manualAddress} suburb={watchedValues.suburb || ''} />}
+                {property && <Link to="/find-property" className="text-sm font-semibold underline">Change property</Link>}
+                {!requestedQuote && !property && <WholeBlockMap address={manualAddress} suburb={watchedValues.suburb || ''} />}
 
                 <Button
                   type="button"
@@ -481,7 +492,7 @@ export const Booking = () => {
                     }
                     setValue('location', requestedQuote ? undefined : {latitude:0,longitude:0,address:addr,accuracy:0,source:'pin',verified:true});
                     setValue('suburb', sub);
-                    setStep(requestedQuote ? 5 : 3);
+                    setStep(requestedQuote ? 5 : property ? 4 : 3);
                   }}
                   className="w-full bg-primary hover:bg-primary-hover text-white h-12 rounded-full font-black uppercase tracking-[0.2em] text-[10px]"
                 >

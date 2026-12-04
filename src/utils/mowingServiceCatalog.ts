@@ -1,7 +1,7 @@
 const catalog = {
-  small: {name:'Small Residential Lawn', description:'Up to 100 m² of grass to mow. Suits many units and duplexes.',quoteOnly:false},
-  medium: {name:'Medium Residential Lawn', description:'Over 100 m² to 250 m² of grass to mow.',quoteOnly:false},
-  large: {name:'Large Residential Lawn', description:'Over 250 m² to 500 m² of grass to mow.',quoteOnly:false},
+  small: {name:'Small Residential Lawn', description:'For blocks up to 100 m².',quoteOnly:false},
+  medium: {name:'Medium Residential Lawn', description:'For blocks over 100 m² to 250 m².',quoteOnly:false},
+  large: {name:'Large Residential Lawn', description:'For blocks over 250 m² to 500 m².',quoteOnly:false},
   acreage: {name:'Acreage Mowing', description:'Over 500 m², rural blocks or work needing a ride-on mower. Quote first.',quoteOnly:true},
   garden: {name:'Yard and Garden Maintenance', description:'Mowing plus other garden work. We quote for the work you need.',quoteOnly:true},
   custom: {name:'Custom Property Maintenance', description:'Heavy overgrowth, clean-ups, commercial work or non-standard jobs.',quoteOnly:true},

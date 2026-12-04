@@ -72,3 +72,33 @@ export async function getMapNumbers(box: string, signal: AbortSignal) {
     /^[0-9A-Za-z– -]{1,12}$/.test(a.street_number) && Number.isFinite(g?.x) && Number.isFinite(g?.y) ?
     [{id:String(a.address_pid), number:a.street_number, x:g.x as number,y:g.y as number}] : []);
 }
+
+export type PropertyAddress = { label: string; street: string; suburb: string; lotId: string };
+export function propertyAddressWhere(raw: string): string | null {
+  const m=/^(\d{1,5}[A-Z]?(?:-\d{1,5}[A-Z]?)?) ([A-Z0-9][A-Z0-9 '\-]{1,44})$/.exec(raw.trim().toUpperCase().replace(/\./g,'').replace(/\s+/g,' '));
+  if(!m) return null;
+  const prefix=m[2].replace(/'/g,"''");
+  return `UPPER(local_authority)='MOUNT ISA CITY' AND UPPER(street_number)='${m[1]}' AND UPPER(street_full) LIKE '${prefix}%' AND unit_number IS NULL`;
+}
+async function propertyAddresses(where: string, signal: AbortSignal): Promise<PropertyAddress[]> {
+  const rows = await query(0,{where,outFields:'address,lotplan,locality,street_number,street_full',returnGeometry:'false',resultRecordCount:'12'},signal);
+  const distinct = new Map<string,PropertyAddress>();
+  for (const {attributes:a} of rows.features) {
+    if (![a?.address,a?.street_number,a?.street_full,a?.locality,a?.lotplan].every(v=>typeof v==='string'&&v.trim()))continue;
+    if (!/^[A-Z0-9]{2,20}$/i.test(a.lotplan)) continue;
+    distinct.set(a.address+'|'+a.lotplan,{label:a.address,street:a.street_number+' '+a.street_full,suburb:a.locality.split(' (')[0],lotId:a.lotplan});
+  }
+  return [...distinct.values()];
+}
+export function predictPropertyAddresses(input:string,signal:AbortSignal){
+  const where=propertyAddressWhere(input);
+  return where ? propertyAddresses(where,signal) : Promise.resolve([]);
+}
+export function addressesOnProperty(lotId:string,signal:AbortSignal){
+  return /^[A-Z0-9]{2,20}$/i.test(lotId) ? propertyAddresses(`lotplan='${lotId}' AND unit_number IS NULL`,signal) : Promise.resolve([]);
+}
+export async function getPropertyLot(lotId:string,signal:AbortSignal):Promise<Lot|undefined>{
+  if(!/^[A-Z0-9]{2,20}$/i.test(lotId))return;
+  const j=await query(120,{where:`lotplan='${lotId}' AND is_base='Yes' AND is_volumetric='No'`,outSR:'3857',outFields:'lotplan,statedarea,statedareaunit',returnGeometry:'true',resultRecordCount:'20'},signal);
+  return j.exceededTransferLimit ? undefined : decodeLots(j.features).find(l=>l.id===lotId);
+}

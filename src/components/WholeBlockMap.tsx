@@ -6,7 +6,7 @@ const start = { x:initialX, y:initialY, size:560 };
 const fmt = new Intl.NumberFormat('en-AU',{maximumFractionDigits:2});
 const btn = 'min-h-11 min-w-11 rounded-lg border border-charcoal/30 bg-white px-2 font-semibold focus-visible:outline focus-visible:outline-2';
 const stop = (c: AbortController) => c.abort();
-function LotPicker({address,suburb}:{address:string;suburb:string}) {
+function LotPicker({address,suburb,onPick}:{address:string;suburb:string;onPick?:(lot:Lot)=>void}) {
   const [view,setView] = useState(start);
   const [map,setMap] = useState<{lots:Lot[];limited:boolean;key:string}>();
   const [numbers,setNumbers] = useState<{key:string; points:Awaited<ReturnType<typeof getMapNumbers>>}>();
@@ -62,7 +62,7 @@ function LotPicker({address,suburb}:{address:string;suburb:string}) {
   const image=STREET_MAP+'?'+new URLSearchParams({bbox:box,bboxSR:'3857',imageSR:'3857',size:'512,512',format:'png32',f:'image'});
   const path=(lot:Lot)=>lot.rings.map(r=>r.map(([x,y],i)=>`${i?'L':'M'}${((x-left)/view.size*400).toFixed(2)},${(400-(y-bottom)/view.size*400).toFixed(2)}`).join(' ')+' Z').join(' ');
   return <div className="space-y-3 pb-3">
-    <p className="text-sm">Pick a block on the map to see its recorded area. This is the whole lot, not the grass area. It doesn’t change your price.</p>
+    <p className="text-sm">Pick a block on the map to see its recorded area. This is the whole lot, not the grass area. {onPick ? 'Use it to look up the lot for your quote.' : 'It doesn’t change your price.'}</p>
     <button type="button" onClick={search} className={btn}>Find my address</button>
     <p className="text-xs">This button checks the entered street address and suburb against Queensland’s public land records.</p>
     <p className="text-sm" role="status">{searchStatus}</p>
@@ -78,7 +78,7 @@ function LotPicker({address,suburb}:{address:string;suburb:string}) {
       <image href={image} width="400" height="400" aria-hidden="true" />
       {current?.lots.map(lot=><path data-lot={lot.id} key={lot.id} d={path(lot)} fillRule="evenodd"
         fill={selected?.id===lot.id?'#a86b226b':highlight===lot.id?'#f9dc5c96':'#ffffff0d'} stroke={selected?.id===lot.id||highlight===lot.id?'#763f07':'#31534c'} strokeWidth={selected?.id===lot.id||highlight===lot.id?3:1}
-        aria-hidden="true" style={{cursor:'pointer'}} onClick={()=>setSelected(lot)} />)}
+        aria-hidden="true" style={{cursor:'pointer'}} onClick={()=>{setSelected(lot);onPick?.(lot);if(onPick)setSearchStatus('Block selected.')}} />)}
       {numbers?.key===box && numbers.points.map(n=><text key={n.id} data-map-number={n.number}
         x={(n.x-left)/view.size*400} y={400-(n.y-bottom)/view.size*400} textAnchor="middle" dominantBaseline="central"
         fill="#202421" stroke="white" strokeWidth="2.5" paintOrder="stroke" fontSize="11" pointerEvents="none"
@@ -87,21 +87,21 @@ function LotPicker({address,suburb}:{address:string;suburb:string}) {
     <p role="status" className="text-sm">{mapError?'Map unavailable. You can keep booking.':!current?'Loading blocks…':current.limited?'Zoom in to show all blocks in this area.':!current.lots.length?'No blocks found in this view. Try moving the map.':''}</p>
     {mapError && <button type="button" className={btn} onClick={()=>setRetry(n=>n+1)}>Retry map</button>}
     {!!current?.lots.length && <label className="block text-sm">Or choose a lot number
-      <select className="ml-2 min-h-11 max-w-full rounded border bg-white px-2 text-charcoal" value={current.lots.some(l=>l.id===selected?.id)?selected?.id:''} onChange={e=>setSelected(current.lots.find(l=>l.id===e.target.value))}>
+      <select className="ml-2 min-h-11 max-w-full rounded border bg-white px-2 text-charcoal" value={current.lots.some(l=>l.id===selected?.id)?selected?.id:''} onChange={e=>{const lot=current.lots.find(l=>l.id===e.target.value);setSelected(lot);if(lot)onPick?.(lot)}}>
         <option value="">Choose a lot</option>{current.lots.map(l=><option key={l.id} value={l.id}>{l.id}</option>)}
       </select>
     </label>}
-    {selected && <div role="status" className="rounded-lg bg-cream p-3">
+    {selected && !onPick && <div role="status" className="rounded-lg bg-cream p-3">
       <strong>{selected.area===null?'Recorded block size unavailable':`Whole block: ${fmt.format(selected.area)} m²`}</strong>
       <div className="text-xs">Lot/plan: {selected.id}. For properties with more than one lot, this is the selected lot only.</div>
     </div>}
     <p className="text-xs">Map guide only, not a survey. Source: <a className="underline" href={LOT_SOURCE} target="_blank" rel="noreferrer">State of Queensland, land parcel records</a> (<a className="underline" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>).</p>
   </div>;
 }
-export function WholeBlockMap({address,suburb}:{address:string;suburb:string}) {
+export function WholeBlockMap({address,suburb,onPick,label}:{address:string;suburb:string;onPick?:(lot:Lot)=>void;label?:string}) {
   const [open,setOpen] = useState(false);
   return <details className="rounded-xl border border-ochre/30 bg-white px-3 text-charcoal" onToggle={e=>setOpen(e.currentTarget.open)}>
-    <summary className="cursor-pointer py-3 font-semibold">Find my block size on the map (optional)</summary>
-    {open && <LotPicker address={address} suburb={suburb} />}
+    <summary className="cursor-pointer py-3 font-semibold">{label ?? 'Find my block size on the map (optional)'}</summary>
+    {open && <LotPicker address={address} suburb={suburb} onPick={onPick} />}
   </details>;
 }
