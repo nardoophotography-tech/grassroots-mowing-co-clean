@@ -1,4 +1,5 @@
-import { ALLOWED_DURATIONS, calculatePublicLawnPrice } from '../services/publicLawnPricing.js';
+import { calculatePublicLawnPrice } from '../services/publicLawnPricing.js';
+import { LAWN_SIZE_IDS, GRASS_IDS, ACCESS_IDS, FREQUENCY_IDS, LAWN_SIZE_OPTIONS, resolvePublicLawnScope } from '../services/publicLawnScope.js';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { FieldValue, type Firestore, type Transaction } from 'firebase-admin/firestore';
@@ -22,7 +23,10 @@ const requestSchema = z.object({
   servicePackage: z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/),
   serviceGrade: z.enum(['standard', 'medium', 'heavy', 'extreme']),
   squareFootage: z.number().finite().nonnegative().max(10_000_000).default(0),
-  estimatedDurationMinutes: z.number().int().refine(v => ALLOWED_DURATIONS.includes(v), 'Choose at least 60 minutes in 30-minute increments.'),
+  lawnScope: z.object({
+    size:z.enum(LAWN_SIZE_IDS), grass:z.enum(GRASS_IDS), access:z.enum(ACCESS_IDS),
+    frequency:z.enum(FREQUENCY_IDS), extras:z.boolean(),
+  }).strict(),
   conditionFactors: z.object({
     timeSinceLastMow: z.enum(['under-2-weeks', '2-4-weeks', '1-2-months', 'over-2-months']),
     grassHeight: z.enum(['short', 'medium', 'tall', 'very-tall']),
@@ -160,6 +164,11 @@ export async function reservePublicBooking(db: Firestore, input: unknown, userId
   const parsed=requestSchema.safeParse(input);
   if (!parsed.success) throw new PublicBookingError('INVALID_REQUEST','Check your contact, service and booking details.');
   const r=parsed.data;
+  const scopePlan=resolvePublicLawnScope(r.lawnScope);
+  if (scopePlan.kind!=='booking' || r.servicePackage!==scopePlan.servicePackage ||
+      r.serviceGrade!=='standard' || r.addOnIds.length!==0 || r.squareFootage!==0) {
+    throw new PublicBookingError('INVALID_REQUEST','This lawn needs a custom quote or a fresh price review.');
+  }
   serviceDayBounds(r.date);
   const today=brisbaneDate(nowMs);
   const requestKey=createHash('sha256').update(r.requestId).digest('hex');
@@ -194,7 +203,7 @@ export async function reservePublicBooking(db: Firestore, input: unknown, userId
     // Tier pricing is not trusted solely because a guest typed a URL parameter.
     const clientType=userId?r.clientType:'one_off';
     const payOnArrival=clientType==='one_off';
-    const snapshot=calculatePublicLawnPrice(settings.pricing,r.servicePackage,clientType,r.serviceGrade,r.conditionFactors,addOns,'standard',r.squareFootage,r.estimatedDurationMinutes);
+    const snapshot=calculatePublicLawnPrice(settings.pricing,r.servicePackage,clientType,r.serviceGrade,r.conditionFactors,addOns,'standard',0,scopePlan.minutes);
     if (intakeKind(false,r.servicePackage,snapshot.isQuoteRequired)==='quote') throw new PublicBookingError('INVALID_REQUEST','This service needs a quote, not a booking.');
     if (Math.round(snapshot.total*100)!==r.expectedPriceCents) throw new PublicBookingError('PRICE_CHANGED','The price has changed. Refresh the booking page and review the new price before booking.');
     await ensureRun(tx,db,run,r.date,suburb,r.timeSlot,nowMs);
@@ -208,7 +217,8 @@ export async function reservePublicBooking(db: Firestore, input: unknown, userId
       status:'scheduled',scheduledDate:Date.parse(r.date+'T00:00:00Z'),preferredDate:r.date,timeSlot:r.timeSlot,
       runType:r.timeSlot==='morning'?'Morning Run':'Afternoon Run',clientType,
       servicePackage:r.servicePackage,serviceType:r.servicePackage,service:r.servicePackage,jobType:r.servicePackage,
-      serviceGrade:r.serviceGrade,squareFootage:r.squareFootage,estimatedDurationMinutes:r.estimatedDurationMinutes,yardSize:r.squareFootage?`${r.squareFootage} sqft`:'Town block',
+      serviceGrade:r.serviceGrade,squareFootage:0,estimatedDurationMinutes:scopePlan.minutes,
+      yardSize:LAWN_SIZE_OPTIONS.find(option=>option.id===r.lawnScope.size)?.label??'Not confirmed',lawnScope:r.lawnScope,
       conditionFactors:r.conditionFactors,addOns,billingType:'standard',
       basePrice:snapshot.basePrice,gradeAdjustment:snapshot.gradeAdjustment,conditionSurcharge:snapshot.conditionSurcharge,
       addOnTotal:snapshot.addOnTotal,urgencySurcharge:snapshot.urgencySurcharge,price:snapshot.total,
