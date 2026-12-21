@@ -22,6 +22,7 @@ const requestSchema = z.object({
   servicePackage: z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/),
   serviceGrade: z.enum(['standard', 'medium', 'heavy', 'extreme']),
   squareFootage: z.number().finite().nonnegative().max(10_000_000).default(0),
+  estimatedDurationMinutes: z.number().int().refine(v => [60,90,120,150,180,210,240].includes(v), 'Choose at least 60 minutes in 30-minute increments.'),
   conditionFactors: z.object({
     timeSinceLastMow: z.enum(['under-2-weeks', '2-4-weeks', '1-2-months', 'over-2-months']),
     grassHeight: z.enum(['short', 'medium', 'tall', 'very-tall']),
@@ -193,7 +194,7 @@ export async function reservePublicBooking(db: Firestore, input: unknown, userId
     // Tier pricing is not trusted solely because a guest typed a URL parameter.
     const clientType=userId?r.clientType:'one_off';
     const payOnArrival=clientType==='one_off';
-    const snapshot=calculatePublicLawnPrice(settings.pricing,r.servicePackage,clientType,r.serviceGrade,r.conditionFactors,addOns,'standard',r.squareFootage);
+    const snapshot=calculatePublicLawnPrice(settings.pricing,r.servicePackage,clientType,r.serviceGrade,r.conditionFactors,addOns,'standard',r.squareFootage,r.estimatedDurationMinutes);
     if (intakeKind(false,r.servicePackage,snapshot.isQuoteRequired)==='quote') throw new PublicBookingError('INVALID_REQUEST','This service needs a quote, not a booking.');
     if (Math.round(snapshot.total*100)!==r.expectedPriceCents) throw new PublicBookingError('PRICE_CHANGED','The price has changed. Refresh the booking page and review the new price before booking.');
     await ensureRun(tx,db,run,r.date,suburb,r.timeSlot,nowMs);
@@ -207,7 +208,7 @@ export async function reservePublicBooking(db: Firestore, input: unknown, userId
       status:'scheduled',scheduledDate:Date.parse(r.date+'T00:00:00Z'),preferredDate:r.date,timeSlot:r.timeSlot,
       runType:r.timeSlot==='morning'?'Morning Run':'Afternoon Run',clientType,
       servicePackage:r.servicePackage,serviceType:r.servicePackage,service:r.servicePackage,jobType:r.servicePackage,
-      serviceGrade:r.serviceGrade,squareFootage:r.squareFootage,yardSize:r.squareFootage?`${r.squareFootage} sqft`:'Town block',
+      serviceGrade:r.serviceGrade,squareFootage:r.squareFootage,estimatedDurationMinutes:r.estimatedDurationMinutes,yardSize:r.squareFootage?`${r.squareFootage} sqft`:'Town block',
       conditionFactors:r.conditionFactors,addOns,billingType:'standard',
       basePrice:snapshot.basePrice,gradeAdjustment:snapshot.gradeAdjustment,conditionSurcharge:snapshot.conditionSurcharge,
       addOnTotal:snapshot.addOnTotal,urgencySurcharge:snapshot.urgencySurcharge,price:snapshot.total,
