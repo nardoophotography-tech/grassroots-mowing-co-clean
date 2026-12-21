@@ -1,7 +1,9 @@
 import { standardPackageForBlock } from '@/utils/propertyPricing';
 import { WholeBlockMap } from '@/components/WholeBlockMap';
 import { PUBLIC_MOWING_EXTRAS, mowingExtra, mowingQuoteNotes } from '@/utils/mowingExtras';
-import { ALLOWED_DURATIONS, calculatePublicLawnPrice, mountIsaStandardRate } from '@/services/publicLawnPricing';
+import { calculatePublicLawnPrice, mountIsaDurationPrice } from '@/services/publicLawnPricing';
+import { LAWN_SIZE_OPTIONS, resolvePublicLawnScope, lawnScopeDescription, type LawnScopeDraft } from '@/services/publicLawnScope';
+import { PublicLawnScopeFields } from '@/components/PublicLawnScopeFields';
 import { mowingService } from '@/utils/mowingServiceCatalog';
 import * as React from 'react';
 import { useForm } from 'react-hook-form';
@@ -92,10 +94,10 @@ export const Booking = () => {
   // to 'one_off' unless the URL param provides an override (e.g. ?type=asset_management).
   const initialExtra = mowingExtra(searchParams.get('extra'));
   const [quoteExtras,setQuoteExtras] = React.useState<string[]>(initialExtra ? [initialExtra.id] : []);
-  const [serviceDurationMinutes,setServiceDurationMinutes] = React.useState(60);
-  const [step, setStep] = React.useState(initialExtra || contactlessRequest || property ? 2 : 1);
-  const [requestedQuote, setRequestedQuote] = React.useState(Boolean(initialExtra) ||
-    mowingService(searchParams.get('package') || '').quoteOnly);
+  const initialQuote = Boolean(initialExtra) || mowingService(searchParams.get('package') || '').quoteOnly;
+  const [lawnScope, setLawnScope] = React.useState<LawnScopeDraft>({frequency:'one-off', extras:false});
+  const [step, setStep] = React.useState(initialQuote || contactlessRequest ? 2 : property ? 3 : 1);
+  const [requestedQuote, setRequestedQuote] = React.useState(initialQuote);
   const submitLock = React.useRef(false);
   const bookingAttempt = React.useRef<{ key: string; id: string } | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
@@ -150,6 +152,16 @@ export const Booking = () => {
   });
 
   const watchedValues = watch();
+  const resolvedScope = resolvePublicLawnScope(lawnScope);
+  const packageInfo = resolvedScope.kind === 'booking' ? settings?.pricing?.packageDetails?.[resolvedScope.servicePackage] : undefined;
+  const scopePlan = resolvedScope.kind === 'booking' && (!packageInfo || packageInfo.active === false || packageInfo.publicEnabled === false)
+    ? {kind:'quote'} as const : resolvedScope;
+  const bookableSizes = LAWN_SIZE_OPTIONS.filter(option => {
+    const pkg = settings?.pricing?.packageDetails?.[option.servicePackage];
+    return Boolean(pkg && pkg.active !== false && pkg.publicEnabled !== false);
+  });
+  const startingPrice = bookableSizes.length ? Math.min(...bookableSizes.map(option => mountIsaDurationPrice(option.minutes))) : null;
+  const serviceDurationMinutes = scopePlan.kind === 'booking' ? scopePlan.minutes : 60;
 
   const [manualAddress, setManualAddress] = React.useState(property?.street || '');
   
@@ -171,16 +183,11 @@ export const Booking = () => {
 
   const calculateEstimate = () => {
     const rules = getDefaultPricingRules(settings?.pricing);
+    const service = !requestedQuote && scopePlan.kind === 'booking' ? scopePlan.servicePackage : 'custom_quote';
     return calculatePublicLawnPrice(
-      rules,
-      watchedValues.serviceType || 'standard_yard',
-      watchedValues.clientType,
-      watchedValues.serviceGrade,
-      watchedValues.conditionFactors,
-      (watchedValues.addOns || []).filter(a => a.selected),
-      requestedQuote ? 'quote-required' : 'standard',
-      watchedValues.squareFootage,
-      serviceDurationMinutes
+      rules, service, watchedValues.clientType, 'standard',
+      {timeSinceLastMow:'under-2-weeks', grassHeight:'short', thickness:'light', obstacles:'low', urgency:'normal'},
+      [], service === 'custom_quote' ? 'quote-required' : 'standard', 0, serviceDurationMinutes
     );
   };
 
@@ -230,7 +237,7 @@ export const Booking = () => {
         ...(kind === 'booking' ? { estimatedDurationMinutes: serviceDurationMinutes } : {}),
         jobType: data.serviceType,
         serviceGrade: data.serviceGrade,
-        yardSize: data.squareFootage ? `${data.squareFootage} sqft` : "Town block",
+        yardSize: LAWN_SIZE_OPTIONS.find(option => option.id === lawnScope.size)?.label || 'Not confirmed',
         conditionFactors: data.conditionFactors,
         addOns: data.addOns.filter(a => a.selected).map(a => ({ id: a.id, name: a.name, price: a.price, selected: true })),
         basePrice: snapshot.basePrice,
@@ -245,9 +252,9 @@ export const Booking = () => {
           squareFootage: data.squareFootage,
           addOns: snapshot.addOns.map(a => ({ id: a.id, name: a.name, price: a.price, selected: true }))
         },
-        recurringSchedule: 'one-off' as any,
+        recurringSchedule: kind === 'quote' ? (lawnScope.frequency || 'one-off') : 'one-off',
         description: `${kind === 'quote' ? 'Website Quote Request' : 'Website Booking'}: ${snapshot.packageName}`,
-        notes: kind === 'quote' ? mowingQuoteNotes(quoteExtras, [contactlessRequest ? 'Contactless visit requested.' : '', property ? 'Selected property: ' + property.street + ', ' + property.suburb + ' (lot ' + property.lotId + ').' : '', data.notes || ''].filter(Boolean).join('\n')) : (data.notes || ''),
+        notes: kind === 'quote' ? mowingQuoteNotes(quoteExtras, [lawnScope.size ? lawnScopeDescription(lawnScope) : '', contactlessRequest ? 'Contactless visit requested.' : '', property ? 'Selected property: ' + property.street + ', ' + property.suburb + ' (lot ' + property.lotId + ').' : '', data.notes || ''].filter(Boolean).join('\n')) : (data.notes || ''),
         createdAt: Date.now(),
         updatedAt: Date.now()
       };
@@ -262,7 +269,7 @@ export const Booking = () => {
           date:data.date,timeSlot:data.timeSlot,suburb:data.suburb?.trim()||'',
           address:data.location.address,name:data.name,phone:data.phone,email:data.email||'',
           clientType:data.clientType,servicePackage:data.serviceType,serviceGrade:data.serviceGrade,
-          squareFootage:data.squareFootage||0,estimatedDurationMinutes:serviceDurationMinutes,conditionFactors:data.conditionFactors,
+          squareFootage:0,lawnScope,conditionFactors:data.conditionFactors,
           addOnIds:data.addOns.filter(a=>a.selected).map(a=>a.id),
           expectedPriceCents:Math.round(snapshot.total*100),
         };
@@ -338,9 +345,9 @@ export const Booking = () => {
   const isQuote = intakeKind(requestedQuote, watchedValues.serviceType, calculateEstimate().isQuoteRequired) === 'quote';
   const choosePath = (quote: boolean) => {
     setRequestedQuote(quote);
-    if (quote) setValue('serviceType', 'custom_quote');
-    else if (watchedValues.serviceType === 'custom_quote') setValue('serviceType', 'standard_yard');
-    setStep(2);
+    if (quote) setLawnScope({frequency:'one-off', extras:false});
+    setValue('serviceType', quote ? 'custom_quote' : 'standard_yard');
+    setStep(quote ? 2 : 3);
   };
 
   return (
@@ -363,9 +370,16 @@ export const Booking = () => {
               aria-label={step === 1 ? 'Back to GrassRoots home' : 'Back one step'}
               onClick={() => {
                 if (step === 1) navigate('/');
-                else if (step === 5) setStep(requestedQuote ? 2 : isQuote ? 3 : 4);
-                else if (property && step === 2) navigate('/find-property');
-                else setStep(step - 1);
+                else if (step === 5) setStep(isQuote ? 2 : 4);
+                else if (step === 4) setStep(2);
+                else if (step === 2) {
+                  if (requestedQuote && property) navigate('/find-property');
+                  else setStep(requestedQuote ? 1 : 3);
+                }
+                else if (step === 3) {
+                  if (property) navigate('/find-property');
+                  else setStep(1);
+                }
               }}
               className="text-white hover:bg-white/10 h-11 w-11 rounded-full border border-white/25 p-0">
               <ArrowLeft className="h-5 w-5" />
@@ -373,7 +387,7 @@ export const Booking = () => {
           <div className={step === 1 ? 'mt-5 sm:mt-7' : 'mt-3 sm:mt-4'}>
             <p className="text-amber-200 font-bold uppercase tracking-[.17em] text-[11px] mb-2">Mount Isa, Queensland</p>
             <h1 className={cn('font-serif text-white font-bold tracking-tight leading-tight max-w-2xl',step === 1 ? 'text-[2.25rem] sm:text-5xl' : 'text-2xl sm:text-3xl')}>
-              {step === 1 ? 'Lawn mowing & yard care' : requestedQuote || (step === 5 && isQuote) ? 'Request a quote' : 'Book your lawn care'}
+              {step === 1 ? 'Lawn mowing & yard care' : requestedQuote || (isQuote && (step === 2 || step === 5)) ? 'Request a quote' : 'Book your lawn care'}
             </h1>
             {step === 1 && <div className="mt-3 flex items-center gap-2 text-sm text-white/90">
               <AboriginalFlagBadge height={14} />
@@ -396,8 +410,8 @@ export const Booking = () => {
       <div className={cn('mx-auto px-4 sm:px-6 relative z-10',step === 1 ? 'max-w-5xl -mt-4' : 'max-w-xl mt-5')}>
         {step > 1 && step < 6 && (
           <nav aria-label="Booking progress" className="mb-4 text-sm font-semibold text-charcoal/80">
-            {requestedQuote ? (step === 2 ? 'Step 1 of 2 · Your details' : 'Step 2 of 2 · Review your request') :
-              (step === 2 ? 'Your details' : step === 3 ? 'Choose a service' : step === 4 ? 'Pick a time' : isQuote ? 'Review your request' : 'Review your booking')}
+            {step === 3 ? 'Choose your lawn' : step === 2 ? 'Your details' :
+              step === 4 ? 'Pick a time' : isQuote ? 'Review your request' : 'Review your booking'}
           </nav>
         )}
         <form noValidate onSubmit={handleSubmit(onSubmit as any, onInvalid)}>
@@ -407,7 +421,8 @@ export const Booking = () => {
                 className="group flex flex-col gap-3 rounded-2xl border border-primary/20 bg-white px-5 py-5 text-left shadow-sm hover:border-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:p-6">
                 <Calendar className="h-6 w-6 text-primary" aria-hidden="true" />
                 <span className="text-xl font-bold text-charcoal">Book a standard mow</span>
-                <span className="text-sm leading-relaxed text-charcoal/80">For everyday lawn mowing. Choose an available time and see the price before you confirm.</span>
+                {startingPrice !== null && <span className="text-xl font-black text-primary">From {'$'}{startingPrice.toFixed(2)}</span>}
+                <span className="text-sm leading-relaxed text-charcoal/80">For maintained lawns with easy access. Select your lawn size to see the total.</span>
                 <span className="mt-auto font-bold text-primary flex items-center gap-2">Start booking <ChevronRight className="h-4 w-4" aria-hidden="true" /></span>
               </button>
               <button type="button" onClick={() => choosePath(true)}
@@ -457,7 +472,7 @@ export const Booking = () => {
                 </div>
                 
                 <div className="space-y-3 pt-2">
-                  {!requestedQuote && <div className="space-y-1">
+                  {!isQuote && <div className="space-y-1">
                     <Label htmlFor="intake-address" className="text-charcoal/90 font-bold text-sm tracking-normal sm:font-black sm:uppercase sm:text-[8px] sm:tracking-[0.2em] sm:italic">Property address</Label>
                     <Input id="intake-address" readOnly={!!property} autoComplete="street-address" value={manualAddress} onChange={(e) => setManualAddress(e.target.value)} className="w-full h-11 text-xs font-bold rounded-xl" placeholder="e.g. 12 Simpson Street" aria-invalid={!!errors.location} aria-describedby={errors.location ? 'intake-address-error' : undefined} />
                     {errors.location?.message && <p id="intake-address-error" role="alert" className="text-sm text-deep-red">{String(errors.location.message)}</p>}
@@ -473,7 +488,7 @@ export const Booking = () => {
                 </div>
 
                 {property && <Link to="/find-property" className="text-sm font-semibold underline">Change property</Link>}
-                {!requestedQuote && !property && <WholeBlockMap address={manualAddress} suburb={watchedValues.suburb || ''} />}
+                {!isQuote && !property && <WholeBlockMap address={manualAddress} suburb={watchedValues.suburb || ''} />}
 
                 <Button
                   type="button"
@@ -487,14 +502,14 @@ export const Booking = () => {
                       setError('suburb', {message:'Enter the suburb.'}, {shouldFocus:true});
                       return;
                     }
-                    if (!requestedQuote && !addr) {
+                    if (!isQuote && !addr) {
                       setError('location', {message:'Enter the service address.'});
                       document.getElementById('intake-address')?.focus();
                       return;
                     }
-                    setValue('location', requestedQuote ? undefined : {latitude:0,longitude:0,address:addr,accuracy:0,source:'pin',verified:true});
+                    setValue('location', isQuote ? undefined : {latitude:0,longitude:0,address:addr,accuracy:0,source:'pin',verified:true});
                     setValue('suburb', sub);
-                    setStep(requestedQuote ? 5 : 3);
+                    setStep(isQuote ? 5 : 4);
                   }}
                   className="w-full bg-primary hover:bg-primary-hover text-white h-12 rounded-full font-black uppercase tracking-[0.2em] text-[10px]"
                 >
@@ -550,88 +565,19 @@ export const Booking = () => {
           {step === 3 && (
             <Card className="border-border shadow-premium rounded-[32px] overflow-hidden bg-surface/80 backdrop-blur-sm">
               <CardHeader className="bg-primary/5 py-4 border-b border-border">
-                <CardTitle className="flex items-center gap-2 font-black text-charcoal uppercase tracking-tight italic text-sm">
-                  <ClipboardList size={16} className="text-primary" />
-                  Service
+                <CardTitle className="flex items-center gap-2 font-bold text-charcoal text-lg">
+                  <ClipboardList size={18} className="text-primary" /> Choose your lawn
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-4 pt-4 px-4 pb-6">
-                {settingsLoading ? (
-                  <div className="p-4 text-center rounded-xl bg-gray-50 border border-gray-100">
-                    <p className="text-sm font-bold text-gray-500">Loading services...</p>
-                  </div>
-                ) : !settings?.pricing ? (
-                  <div className="p-4 text-center rounded-xl bg-red-50 border border-red-100">
-                    <p className="text-sm font-bold text-red-600">Services could not be loaded.<br/>Please refresh or contact GrassRoots Mowing Co.</p>
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-2 gap-2">
-                    {Object.entries(settings.pricing.packageDetails || {})
-                      .filter(([id, pkg]: [string, any]) => {
-                        const isPublic = pkg.publicEnabled ?? pkg.active ?? pkg.enabled ?? true;
-                        return isPublic && pkg.active !== false && (!property || id === selectedPackage);
-                      })
-                      .sort((a: any, b: any) => (a[1].displayOrder || 0) - (b[1].displayOrder || 0))
-                      .map(([id, detail]: [string, any]) => {
-                        const fixedRate = mountIsaStandardRate(id);
-                        const service = mowingService(id, detail.name, detail.publicDescription || detail.description);
-                        const isCalculated = fixedRate !== undefined &&
-                          intakeKind(requestedQuote, id, watchedValues.conditionFactors.obstacles==='high') === 'booking';
-                        return (
-                          <button
-                            key={id}
-                            type="button"
-                            onClick={() => setValue('serviceType', id as any)}
-                            className={cn("flex flex-col p-3 rounded-2xl border-2 text-left h-32 relative transition-colors", watchedValues.serviceType === id ? "border-secondary bg-secondary/5 ring-1 ring-secondary" : "border-border bg-background hover:border-secondary/50")}
-                          >
-                            <span className="font-black text-[10px] uppercase tracking-tight italic">{service.name}</span>
-                            <span className="text-xs sm:text-[9px] text-charcoal/80 sm:text-clay font-bold mt-1 line-clamp-2">{service.description}</span>
-                            
-                            <div className="mt-auto flex flex-col">
-                              {isCalculated ? (
-                                <span className="text-xs font-black text-primary">Standard service</span>
-                              ) : (
-                                <span className="text-xs font-black text-primary">Quote required</span>
-                              )}
-                            </div>
-                          </button>
-                        );
-                      })}
-                  </div>
-                )}
-                
-                {!settingsLoading && settings?.pricing && Object.entries(settings.pricing.packageDetails || {}).filter(([id, pkg]: [string, any]) => (pkg.publicEnabled ?? pkg.active ?? pkg.enabled ?? true) && pkg.active !== false).length === 0 && (
-                  <div className="p-4 text-center rounded-xl bg-gray-50 border border-gray-100">
-                    <p className="text-sm font-bold text-gray-500">No booking packages are currently available.<br/>Please contact GrassRoots Mowing Co.</p>
-                  </div>
-                )}
-
-                {!isQuote && (
-                  <div className="mt-4 rounded-xl border border-primary/15 bg-white p-4 space-y-2">
-                    <label htmlFor="service-duration" className="block text-sm font-bold text-charcoal">Estimated service time</label>
-                    <select id="service-duration" value={serviceDurationMinutes} onChange={e=>setServiceDurationMinutes(Number(e.target.value))} className="w-full rounded-lg border border-charcoal/20 bg-white p-3 text-sm">
-                      {ALLOWED_DURATIONS.map(minutes => <option key={minutes} value={minutes}>{minutes} minutes</option>)}
-                    </select>
-                    <p className="text-xs text-charcoal/70">Choose the estimated time needed for this service.</p>
-                  </div>
-                )}
-                <p className="text-sm text-charcoal/80">Standard mowing includes mowing, whipper snipping and blowing paths clear. Additional work, difficult access, overgrown grass and green-waste removal may require a separate quote.</p>
-                {!requestedQuote && <label className="flex gap-2 items-center text-sm">
-                  <input type="checkbox" checked={watchedValues.conditionFactors.obstacles==='high'}
-                    onChange={e=>setValue('conditionFactors.obstacles',e.target.checked?'high':'low')} />
-                  I need extra work, or the lawn is overgrown or hard to access
-                </label>}
-
-                <Button 
-                  type="button" 
-                  onClick={() => {
-                    if (isQuote) setValue('date', undefined);
-                    setStep(isQuote ? 5 : 4);
-                  }}
-                  disabled={!watchedValues.serviceType}
-                  className="w-full bg-primary h-12 rounded-full font-black uppercase tracking-widest text-[10px] shadow-premium disabled:opacity-50"
-                >
-                  {isQuote ? 'Review Quote Request' : 'Choose a Time'} <ChevronRight className="h-4 w-4 ml-1" />
+                <PublicLawnScopeFields value={lawnScope} onChange={setLawnScope} kind={scopePlan.kind}
+                  total={scopePlan.kind === 'booking' ? calculateEstimate().total : null} />
+                <Button type="button" disabled={scopePlan.kind === 'incomplete'} onClick={() => {
+                  setValue('serviceType', scopePlan.kind === 'booking' ? scopePlan.servicePackage : 'custom_quote');
+                  setValue('date', undefined);
+                  setStep(2);
+                }} className="w-full bg-primary h-12 rounded-full font-bold">
+                  {scopePlan.kind === 'quote' ? 'Continue with quote request' : 'Continue'} <ChevronRight className="h-4 w-4 ml-1" />
                 </Button>
               </CardContent>
             </Card>
