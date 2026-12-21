@@ -1,7 +1,7 @@
 import { standardPackageForBlock } from '@/utils/propertyPricing';
 import { WholeBlockMap } from '@/components/WholeBlockMap';
 import { PUBLIC_MOWING_EXTRAS, mowingExtra, mowingQuoteNotes } from '@/utils/mowingExtras';
-import { calculatePublicLawnPrice, mountIsaStandardRate } from '@/services/publicLawnPricing';
+import { ALLOWED_DURATIONS, calculatePublicLawnPrice, mountIsaStandardRate } from '@/services/publicLawnPricing';
 import { mowingService } from '@/utils/mowingServiceCatalog';
 import * as React from 'react';
 import { useForm } from 'react-hook-form';
@@ -28,7 +28,7 @@ import { Mythos } from '@/lib/mythos';
 import { ClientCalendar } from '@/components/Calendar/ClientCalendar';
 import { useBlockouts } from '@/data/blockoutStore';
 import { ImagePlaceholder } from '@/components/ImagePlaceholder';
-import { calculateServicePrice } from '@/services/pricingEngine';
+import { calculateServicePrice, getDefaultPricingRules } from '@/services/pricingEngine';
 import { calculateBookingPrice } from '@/utils/pricing';
 import { notificationService } from '@/services/notificationService';
 import { GrassRootsGuardian } from '@/components/GrassRootsGuardian';
@@ -92,6 +92,7 @@ export const Booking = () => {
   // to 'one_off' unless the URL param provides an override (e.g. ?type=asset_management).
   const initialExtra = mowingExtra(searchParams.get('extra'));
   const [quoteExtras,setQuoteExtras] = React.useState<string[]>(initialExtra ? [initialExtra.id] : []);
+  const [serviceDurationMinutes,setServiceDurationMinutes] = React.useState(60);
   const [step, setStep] = React.useState(initialExtra || contactlessRequest || property ? 2 : 1);
   const [requestedQuote, setRequestedQuote] = React.useState(Boolean(initialExtra) ||
     mowingService(searchParams.get('package') || '').quoteOnly);
@@ -169,7 +170,7 @@ export const Booking = () => {
   }
 
   const calculateEstimate = () => {
-    const rules = settings?.pricing || { base: {}, addOns: {} };
+    const rules = getDefaultPricingRules(settings?.pricing);
     return calculatePublicLawnPrice(
       rules,
       watchedValues.serviceType || 'standard_yard',
@@ -178,7 +179,8 @@ export const Booking = () => {
       watchedValues.conditionFactors,
       (watchedValues.addOns || []).filter(a => a.selected),
       requestedQuote ? 'quote-required' : 'standard',
-      watchedValues.squareFootage
+      watchedValues.squareFootage,
+      serviceDurationMinutes
     );
   };
 
@@ -225,6 +227,7 @@ export const Booking = () => {
         servicePackage: (data.serviceType || 'standard_yard') as any,
         serviceType: data.serviceType,
         service: data.serviceType,
+        ...(kind === 'booking' ? { estimatedDurationMinutes: serviceDurationMinutes } : {}),
         jobType: data.serviceType,
         serviceGrade: data.serviceGrade,
         yardSize: data.squareFootage ? `${data.squareFootage} sqft` : "Town block",
@@ -259,7 +262,7 @@ export const Booking = () => {
           date:data.date,timeSlot:data.timeSlot,suburb:data.suburb?.trim()||'',
           address:data.location.address,name:data.name,phone:data.phone,email:data.email||'',
           clientType:data.clientType,servicePackage:data.serviceType,serviceGrade:data.serviceGrade,
-          squareFootage:data.squareFootage||0,conditionFactors:data.conditionFactors,
+          squareFootage:data.squareFootage||0,estimatedDurationMinutes:serviceDurationMinutes,conditionFactors:data.conditionFactors,
           addOnIds:data.addOns.filter(a=>a.selected).map(a=>a.id),
           expectedPriceCents:Math.round(snapshot.total*100),
         };
@@ -362,7 +365,6 @@ export const Booking = () => {
                 if (step === 1) navigate('/');
                 else if (step === 5) setStep(requestedQuote ? 2 : isQuote ? 3 : 4);
                 else if (property && step === 2) navigate('/find-property');
-                else if (property && step === 4) setStep(2);
                 else setStep(step - 1);
               }}
               className="text-white hover:bg-white/10 h-11 w-11 rounded-full border border-white/25 p-0">
@@ -450,7 +452,7 @@ export const Booking = () => {
                 </div>
                 <div className="space-y-1">
                   <Label htmlFor="intake-email" className="text-charcoal/90 font-bold text-sm tracking-normal sm:font-black sm:uppercase sm:text-[8px] sm:tracking-[0.2em] sm:italic">Email</Label>
-                  <Input id="intake-email" type="email" autoComplete="email" aria-invalid={!!errors.email} aria-describedby={errors.email ? 'intake-email-error' : undefined} {...register('email')} className="w-full h-11 text-xs font-bold rounded-xl" placeholder="email@region.co" />
+                  <Input id="intake-email" type="email" autoComplete="email" aria-invalid={!!errors.email} aria-describedby={errors.email ? 'intake-email-error' : undefined} {...register('email')} className="w-full h-11 text-xs font-bold rounded-xl" placeholder="you@example.com" />
                   {errors.email?.message && <p id="intake-email-error" role="alert" className="text-sm text-deep-red">{errors.email.message}</p>}
                 </div>
                 
@@ -492,7 +494,7 @@ export const Booking = () => {
                     }
                     setValue('location', requestedQuote ? undefined : {latitude:0,longitude:0,address:addr,accuracy:0,source:'pin',verified:true});
                     setValue('suburb', sub);
-                    setStep(requestedQuote ? 5 : property ? 4 : 3);
+                    setStep(requestedQuote ? 5 : 3);
                   }}
                   className="w-full bg-primary hover:bg-primary-hover text-white h-12 rounded-full font-black uppercase tracking-[0.2em] text-[10px]"
                 >
@@ -567,7 +569,7 @@ export const Booking = () => {
                     {Object.entries(settings.pricing.packageDetails || {})
                       .filter(([id, pkg]: [string, any]) => {
                         const isPublic = pkg.publicEnabled ?? pkg.active ?? pkg.enabled ?? true;
-                        return isPublic && pkg.active !== false;
+                        return isPublic && pkg.active !== false && (!property || id === selectedPackage);
                       })
                       .sort((a: any, b: any) => (a[1].displayOrder || 0) - (b[1].displayOrder || 0))
                       .map(([id, detail]: [string, any]) => {
@@ -587,7 +589,7 @@ export const Booking = () => {
                             
                             <div className="mt-auto flex flex-col">
                               {isCalculated ? (
-                                <span className="text-xs font-black text-primary">${fixedRate?.toFixed(0)} incl. GST</span>
+                                <span className="text-xs font-black text-primary">Standard service</span>
                               ) : (
                                 <span className="text-xs font-black text-primary">Quote required</span>
                               )}
@@ -604,7 +606,16 @@ export const Booking = () => {
                   </div>
                 )}
 
-                <p className="text-sm text-charcoal/80">Fixed residential prices include mowing, edging and blowing paths clear. Ask for a quote for extras, difficult access or overgrown grass.</p>
+                {!isQuote && (
+                  <div className="mt-4 rounded-xl border border-primary/15 bg-white p-4 space-y-2">
+                    <label htmlFor="service-duration" className="block text-sm font-bold text-charcoal">Estimated service time</label>
+                    <select id="service-duration" value={serviceDurationMinutes} onChange={e=>setServiceDurationMinutes(Number(e.target.value))} className="w-full rounded-lg border border-charcoal/20 bg-white p-3 text-sm">
+                      {ALLOWED_DURATIONS.map(minutes => <option key={minutes} value={minutes}>{minutes} minutes</option>)}
+                    </select>
+                    <p className="text-xs text-charcoal/70">Choose the estimated time needed for this service.</p>
+                  </div>
+                )}
+                <p className="text-sm text-charcoal/80">Standard mowing includes mowing, whipper snipping and blowing paths clear. Additional work, difficult access, overgrown grass and green-waste removal may require a separate quote.</p>
                 {!requestedQuote && <label className="flex gap-2 items-center text-sm">
                   <input type="checkbox" checked={watchedValues.conditionFactors.obstacles==='high'}
                     onChange={e=>setValue('conditionFactors.obstacles',e.target.checked?'high':'low')} />
@@ -665,15 +676,15 @@ export const Booking = () => {
                         ) : (
                           <>
                             <div className="flex justify-between text-[9px] text-clay mb-1">
-                              <span>Subtotal (excl. GST)</span>
+                              <span>Service amount</span>
                               <span>${est.subtotal.toFixed(2)}</span>
                             </div>
                             <div className="flex justify-between text-[9px] text-clay mb-2">
-                              <span>GST (10%)</span>
+                              <span>GST (not charged)</span>
                               <span>${est.gst.toFixed(2)}</span>
                             </div>
                             <div className="flex justify-between items-center">
-                              <span className="text-[10px] font-black text-primary uppercase tracking-[0.2em] italic">Total (inc. GST)</span>
+                              <span className="text-[10px] font-black text-primary uppercase tracking-[0.2em] italic">Total payable</span>
                               <span className="text-xl font-black text-primary">${est.total.toFixed(2)}</span>
                             </div>
                             {watchedValues.clientType === 'one_off' && <p className="text-sm font-semibold text-charcoal mt-2">Cash on arrival. Nothing is charged online.</p>}

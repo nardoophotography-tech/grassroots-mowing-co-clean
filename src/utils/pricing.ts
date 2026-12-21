@@ -85,12 +85,12 @@ export function calculateBookingPrice(
     ...(pricingRules || {}),
     // Deep-merge sub-objects so a partial Firestore record doesn't wipe defaults
     clientType: {
-      ...PRICING_RULES.clientType,
       ...(pricingRules?.clientType || {}),
+      ...PRICING_RULES.clientType,
     },
     base: {
-      ...PRICING_RULES.base,
       ...(pricingRules?.base || {}),
+      ...PRICING_RULES.base,
     },
     grade: {
       ...PRICING_RULES.grade,
@@ -165,6 +165,6 @@ export function calculateBookingPrice(
     estimatedTotal: snapshot.total,
     snapshot,
     isQuoteRequired: false,
-    explanation: `$${snapshot.total.toFixed(2)} estimated (inc. GST)`,
+    explanation: `$${snapshot.total.toFixed(2)} estimated; GST not charged`,
   };
 }
