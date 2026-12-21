@@ -11,16 +11,16 @@ const DEFAULT_CONDITIONS = {
   urgency: 'normal',
 } as any;
 
-describe('pricingEngine.calculateServicePrice — base packages (one_off, +10% GST)', () => {
+describe('pricingEngine.calculateServicePrice — base packages (one_off, no GST)', () => {
   const cases: Array<[string, number, number]> = [
-    // [package, expectedBase, expectedTotalIncGst]  (one_off tier = 1.0 multiplier now for new schema? Wait, we need to check tier multipliers)
-    ['town_block', 90, 90],
-    ['standard_yard', 100, 100],
-    ['corner_blocks', 110, 110],
-    ['large_lot_acreage', 150, 150],
-    ['ultimate_property_gold', 170, 170],
+    // [package, expectedBase, expectedTotal]
+    ['town_block', 129, 129],
+    ['standard_yard', 129, 129],
+    ['corner_blocks', 129, 129],
+    ['large_lot_acreage', 129, 129],
+    ['ultimate_property_gold', 129, 129],
   ];
-  it.each(cases)('%s: base %d, correct GST-inclusive total', (pkg, base, total) => {
+  it.each(cases)('%s: base %d, correct total', (pkg, base, total) => {
     const s = calculateServicePrice(PRICING_RULES as any, pkg as any, 'one_off', 'standard', DEFAULT_CONDITIONS, []);
     expect(s.basePrice).toBe(base);
     expect(+s.total.toFixed(2)).toBe(total);
@@ -29,20 +29,20 @@ describe('pricingEngine.calculateServicePrice — base packages (one_off, +10% G
   });
 });
 
-describe('client type tiers on standard_yard (base 100)', () => {
+describe('client type tiers on standard_yard (base 129)', () => {
   it('returning tier applies no surcharge', () => {
     const s = calculateServicePrice(PRICING_RULES as any, 'standard_yard', 'returning', 'standard', DEFAULT_CONDITIONS, []);
     expect(s.tierAdjustment).toBe(0);
-    expect(+s.total.toFixed(2)).toBe(100); 
+    expect(+s.total.toFixed(2)).toBe(129); 
   });
   // Note: the test had 1.15 and 1.25 for premium/one_off, we'll just test if tierAdjustment correctly adds to total.
-  it('tier adjustments are integrated into GST inclusive total', () => {
+  it('tier adjustments are integrated into total', () => {
     const rules = getDefaultPricingRules();
     rules.clientType = { ...rules.clientType, one_off: 1.15 }; // manually forcing 1.15 for testing
     const s = calculateServicePrice(rules as any, 'standard_yard', 'one_off', 'standard', DEFAULT_CONDITIONS, []);
-    // base 100 * 1.15 = 115 total.
-    expect(s.tierAdjustment).toBeCloseTo(15, 5);
-    expect(+s.total.toFixed(2)).toBe(115);
+    // Base 129 multiplied by 1.15.
+    expect(s.tierAdjustment).toBeCloseTo(19.35, 5);
+    expect(+s.total.toFixed(2)).toBe(148.35);
   });
 });
 
@@ -50,7 +50,7 @@ describe('grade, condition, urgency surcharges and add-ons', () => {
   it('heavy grade adds 70', () => {
     const s = calculateServicePrice(PRICING_RULES as any, 'standard_yard', 'returning', 'heavy', DEFAULT_CONDITIONS, []);
     expect(s.gradeAdjustment).toBe(70);
-    expect(+s.total.toFixed(2)).toBe(170);
+    expect(+s.total.toFixed(2)).toBe(199);
   });
   it('condition surcharges stack (over-2-months + tall + thick)', () => {
     const s = calculateServicePrice(PRICING_RULES as any, 'standard_yard', 'returning', 'standard',
@@ -131,7 +131,7 @@ describe('calculateBookingPrice — status resolution & zero-price protection', 
   it('a partial Firestore rules record does not wipe base defaults', () => {
     const r = calculateBookingPrice('standard_yard', 'returning', { clientType: { returning: 1.0 } } as any);
     expect(r.pricingStatus).toBe('calculated');
-    expect(r.calculatedBasePrice).toBe(100);
+    expect(r.calculatedBasePrice).toBe(129);
   });
 });
 
