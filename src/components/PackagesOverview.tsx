@@ -2,7 +2,6 @@ import { mowingService } from '@/utils/mowingServiceCatalog';
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useSettings } from '@/hooks/useFirebase';
-import { deriveGstFromInclusive } from '@/utils/money';
 import { mountIsaStandardRate } from '@/services/publicLawnPricing';
 import { Button } from '@/components/ui/Button';
 import { CheckCircle2, Plus, ArrowRight, Info } from 'lucide-react';
@@ -91,7 +90,6 @@ export const PackagesOverview = () => {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 gap-8">
           {packages.map(([id, pkg]: [string, any]) => {
             const fixedRate = mountIsaStandardRate(id);
-            const priceDetails = deriveGstFromInclusive(fixedRate ?? 0);
             const service = mowingService(id, pkg.name, pkg.publicDescription || pkg.description);
             const isCustom = service.quoteOnly || fixedRate === undefined;
 
@@ -115,19 +113,11 @@ export const PackagesOverview = () => {
                        <p className="text-[10px] font-bold text-white/50 uppercase tracking-widest mt-1">Price based on inspection</p>
                      </div>
                    ) : (
-                     <div className="space-y-1">
-                       <div className="flex justify-between items-end">
-                         <p className="text-[10px] font-black uppercase tracking-widest text-white/50">Subtotal</p>
-                         <p className="text-[12px] font-bold">${priceDetails.subtotal.toFixed(2)}</p>
-                       </div>
-                       <div className="flex justify-between items-end">
-                         <p className="text-[10px] font-black uppercase tracking-widest text-white/50">GST (10%)</p>
-                         <p className="text-[12px] font-bold">${priceDetails.gstAmount.toFixed(2)}</p>
-                       </div>
-                       <div className="pt-2 mt-2 border-t border-white/10 flex justify-between items-center">
-                         <p className="text-[12px] font-black uppercase tracking-widest text-secondary">Fixed standard price</p>
-                         <p className="text-3xl font-black">${priceDetails.totalIncludingGst.toFixed(2)}</p>
-                       </div>
+                     <div className="space-y-2">
+                       <p className="text-[10px] font-black uppercase tracking-widest text-white/50">Minimum booking · 60 minutes</p>
+                       <p className="text-4xl font-black">$129</p>
+                       <p className="text-xs font-bold text-white/70">Additional time: $64.50 per 30 minutes</p>
+                       <p className="text-[10px] font-bold text-white/50">GST is not charged.</p>
                      </div>
                    )}
                 </div>
