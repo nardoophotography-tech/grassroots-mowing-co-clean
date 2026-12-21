@@ -1,7 +1,7 @@
 import { standardPackageForBlock } from '@/utils/propertyPricing';
 import { WholeBlockMap } from '@/components/WholeBlockMap';
 import { PUBLIC_MOWING_EXTRAS, mowingExtra, mowingQuoteNotes } from '@/utils/mowingExtras';
-import { ALLOWED_DURATIONS, calculatePublicLawnPrice, mountIsaDurationPrice, mountIsaStandardRate } from '@/services/publicLawnPricing';
+import { ALLOWED_DURATIONS, calculatePublicLawnPrice, mountIsaStandardRate } from '@/services/publicLawnPricing';
 import { mowingService } from '@/utils/mowingServiceCatalog';
 import * as React from 'react';
 import { useForm } from 'react-hook-form';
@@ -589,7 +589,7 @@ export const Booking = () => {
                             
                             <div className="mt-auto flex flex-col">
                               {isCalculated ? (
-                                <span className="text-xs font-black text-primary">From $129 · 60-minute minimum</span>
+                                <span className="text-xs font-black text-primary">Standard service</span>
                               ) : (
                                 <span className="text-xs font-black text-primary">Quote required</span>
                               )}
@@ -610,9 +610,9 @@ export const Booking = () => {
                   <div className="mt-4 rounded-xl border border-primary/15 bg-white p-4 space-y-2">
                     <label htmlFor="service-duration" className="block text-sm font-bold text-charcoal">Estimated service time</label>
                     <select id="service-duration" value={serviceDurationMinutes} onChange={e=>setServiceDurationMinutes(Number(e.target.value))} className="w-full rounded-lg border border-charcoal/20 bg-white p-3 text-sm">
-                      {ALLOWED_DURATIONS.map(minutes => <option key={minutes} value={minutes}>{minutes} minutes · ${mountIsaDurationPrice(minutes).toFixed(2)}</option>)}
+                      {ALLOWED_DURATIONS.map(minutes => <option key={minutes} value={minutes}>{minutes} minutes</option>)}
                     </select>
-                    <p className="text-xs text-charcoal/70">60-minute minimum. Additional time is booked in 30-minute increments. GST is not charged.</p>
+                    <p className="text-xs text-charcoal/70">Choose the estimated time needed for this service.</p>
                   </div>
                 )}
                 <p className="text-sm text-charcoal/80">Standard mowing includes mowing, whipper snipping and blowing paths clear. Additional work, difficult access, overgrown grass and green-waste removal may require a separate quote.</p>
