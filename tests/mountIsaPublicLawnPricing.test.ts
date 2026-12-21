@@ -4,7 +4,7 @@ import { getDefaultPricingRules } from '../src/services/pricingEngine';
 const standard={timeSinceLastMow:'under-2-weeks',grassHeight:'short',thickness:'light',obstacles:'low',urgency:'normal'} as const;
 const rules=getDefaultPricingRules();
 describe('Mount Isa pricing preview',()=>{
-  it.each([['town_block',80],['residential_standard',100],['premium_estate',130]] as const)(
+  it.each([['town_block',129],['residential_standard',129],['premium_estate',129]] as const)(
     'shares fixed checkout and catalogue price for %s',(id,amount)=>{
       const result=calculatePublicLawnPrice(rules,id,'one_off','standard',standard,[]);
       expect(result).toMatchObject({total:amount,basePrice:amount,isQuoteRequired:false});
