@@ -1,4 +1,4 @@
-import { calculatePublicLawnPrice } from '../services/publicLawnPricing.js';
+import { ALLOWED_DURATIONS, calculatePublicLawnPrice } from '../services/publicLawnPricing.js';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { FieldValue, type Firestore, type Transaction } from 'firebase-admin/firestore';
@@ -22,7 +22,7 @@ const requestSchema = z.object({
   servicePackage: z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/),
   serviceGrade: z.enum(['standard', 'medium', 'heavy', 'extreme']),
   squareFootage: z.number().finite().nonnegative().max(10_000_000).default(0),
-  estimatedDurationMinutes: z.number().int().refine(v => [60,90,120,150,180,210,240].includes(v), 'Choose at least 60 minutes in 30-minute increments.'),
+  estimatedDurationMinutes: z.number().int().refine(v => ALLOWED_DURATIONS.includes(v), 'Choose at least 60 minutes in 30-minute increments.'),
   conditionFactors: z.object({
     timeSinceLastMow: z.enum(['under-2-weeks', '2-4-weeks', '1-2-months', 'over-2-months']),
     grassHeight: z.enum(['short', 'medium', 'tall', 'very-tall']),
