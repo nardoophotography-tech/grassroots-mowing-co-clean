@@ -70,15 +70,15 @@ describe('deriveGstFromInclusive (historical / stored-inclusive totals)', () => 
   });
 });
 
-describe('pricing engine uses the shared, rounded GST', () => {
-  it('standard_yard / returning -> subtotal 90.91, gst 9.09, total 100.00', () => {
+describe('new pricing snapshots carry no GST', () => {
+  it('standard_yard / returning uses the current base price', () => {
     const s = calculateServicePrice(PRICING_RULES as any, 'standard_yard', 'returning', 'standard', {
       timeSinceLastMow: 'under-2-weeks', grassHeight: 'short', thickness: 'light', obstacles: 'low', urgency: 'normal'
     } as any, []);
-    expect(s.subtotal).toBe(90.91);
-    expect(s.gst).toBe(9.09);
-    expect(s.total).toBe(100.00);
-    expect(s.gstRate).toBe(0.10);
+    expect(s.subtotal).toBe(129);
+    expect(s.gst).toBe(0);
+    expect(s.total).toBe(129);
+    expect(s.gstRate).toBe(0);
   });
   it('snapshot rows always add up: subtotal + gst == total', () => {
     for (const pkg of ['town_block', 'residential_standard', 'premium_estate', 'acreage', 'ultimate']) {
