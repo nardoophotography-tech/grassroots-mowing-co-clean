@@ -590,7 +590,7 @@ export const Booking = () => {
                             
                             <div className="mt-auto flex flex-col">
                               {isCalculated ? (
-                                <span className="text-xs font-black text-primary">${fixedRate?.toFixed(0)} incl. GST</span>
+                                <span className="text-xs font-black text-primary">From $129 · 60-minute minimum</span>
                               ) : (
                                 <span className="text-xs font-black text-primary">Quote required</span>
                               )}
@@ -672,15 +672,15 @@ export const Booking = () => {
                         ) : (
                           <>
                             <div className="flex justify-between text-[9px] text-clay mb-1">
-                              <span>Subtotal (excl. GST)</span>
+                              <span>Service amount</span>
                               <span>${est.subtotal.toFixed(2)}</span>
                             </div>
                             <div className="flex justify-between text-[9px] text-clay mb-2">
-                              <span>GST (10%)</span>
+                              <span>GST (not charged)</span>
                               <span>${est.gst.toFixed(2)}</span>
                             </div>
                             <div className="flex justify-between items-center">
-                              <span className="text-[10px] font-black text-primary uppercase tracking-[0.2em] italic">Total (inc. GST)</span>
+                              <span className="text-[10px] font-black text-primary uppercase tracking-[0.2em] italic">Total payable</span>
                               <span className="text-xl font-black text-primary">${est.total.toFixed(2)}</span>
                             </div>
                             {watchedValues.clientType === 'one_off' && <p className="text-sm font-semibold text-charcoal mt-2">Cash on arrival. Nothing is charged online.</p>}
@@ -801,15 +801,15 @@ export const Booking = () => {
                         ) : (
                           <>
                             <div className="flex justify-between text-[9px] text-clay mb-1">
-                              <span>Subtotal (excl. GST)</span>
+                              <span>Service amount</span>
                               <span>${est.subtotal.toFixed(2)}</span>
                             </div>
                             <div className="flex justify-between text-[9px] text-clay mb-2">
-                              <span>GST (10%)</span>
+                              <span>GST (not charged)</span>
                               <span>${est.gst.toFixed(2)}</span>
                             </div>
                             <div className="flex justify-between items-center">
-                              <span className="text-[10px] font-black text-primary uppercase tracking-[0.2em] italic">Total (inc. GST)</span>
+                              <span className="text-[10px] font-black text-primary uppercase tracking-[0.2em] italic">Total payable</span>
                               <span className="text-xl font-black text-primary">${est.total.toFixed(2)}</span>
                             </div>
                             {watchedValues.clientType === 'one_off' && <p className="text-sm font-semibold text-charcoal mt-2">Cash on arrival. Nothing is charged online.</p>}
