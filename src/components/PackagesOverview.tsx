@@ -114,9 +114,9 @@ export const PackagesOverview = () => {
                      </div>
                    ) : (
                      <div className="space-y-2">
-                       <p className="text-[10px] font-black uppercase tracking-widest text-white/50">Minimum booking · 60 minutes</p>
-                       <p className="text-4xl font-black">$129</p>
-                       <p className="text-xs font-bold text-white/70">Additional time: $64.50 per 30 minutes</p>
+                       <p className="text-[10px] font-black uppercase tracking-widest text-white/70">Standard mowing</p>
+                       <p className="text-2xl font-black">Your job estimate</p>
+                       <p className="text-xs font-bold text-white/70">Review the total before confirming your booking.</p>
                        <p className="text-[10px] font-bold text-white/50">GST is not charged.</p>
                      </div>
                    )}
