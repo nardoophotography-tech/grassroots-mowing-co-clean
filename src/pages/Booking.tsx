@@ -28,7 +28,7 @@ import { Mythos } from '@/lib/mythos';
 import { ClientCalendar } from '@/components/Calendar/ClientCalendar';
 import { useBlockouts } from '@/data/blockoutStore';
 import { ImagePlaceholder } from '@/components/ImagePlaceholder';
-import { calculateServicePrice } from '@/services/pricingEngine';
+import { calculateServicePrice, getDefaultPricingRules } from '@/services/pricingEngine';
 import { calculateBookingPrice } from '@/utils/pricing';
 import { notificationService } from '@/services/notificationService';
 import { GrassRootsGuardian } from '@/components/GrassRootsGuardian';
@@ -170,7 +170,7 @@ export const Booking = () => {
   }
 
   const calculateEstimate = () => {
-    const rules = settings?.pricing || { base: {}, addOns: {} };
+    const rules = getDefaultPricingRules(settings?.pricing);
     return calculatePublicLawnPrice(
       rules,
       watchedValues.serviceType || 'standard_yard',
@@ -452,7 +452,7 @@ export const Booking = () => {
                 </div>
                 <div className="space-y-1">
                   <Label htmlFor="intake-email" className="text-charcoal/90 font-bold text-sm tracking-normal sm:font-black sm:uppercase sm:text-[8px] sm:tracking-[0.2em] sm:italic">Email</Label>
-                  <Input id="intake-email" type="email" autoComplete="email" aria-invalid={!!errors.email} aria-describedby={errors.email ? 'intake-email-error' : undefined} {...register('email')} className="w-full h-11 text-xs font-bold rounded-xl" placeholder="email@region.co" />
+                  <Input id="intake-email" type="email" autoComplete="email" aria-invalid={!!errors.email} aria-describedby={errors.email ? 'intake-email-error' : undefined} {...register('email')} className="w-full h-11 text-xs font-bold rounded-xl" placeholder="you@example.com" />
                   {errors.email?.message && <p id="intake-email-error" role="alert" className="text-sm text-deep-red">{errors.email.message}</p>}
                 </div>
                 
