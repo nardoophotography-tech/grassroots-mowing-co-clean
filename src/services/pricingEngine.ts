@@ -105,18 +105,18 @@ export const validateQuotePricing = (pricing: PricingSnapshot): { valid: boolean
 export const getDefaultPricingRules = (currentPricing?: PricingRules): PricingRules => {
   return currentPricing || {
     base: {
-      'town_block': 90,
-      'standard_yard': 100,
-      'corner_blocks': 110,
-      'large_lot_acreage': 150,
-      'ultimate_property_gold': 170,
+      'town_block': 129,
+      'standard_yard': 129,
+      'corner_blocks': 129,
+      'large_lot_acreage': 129,
+      'ultimate_property_gold': 129,
       'custom_quote': 0,
     },
     clientType: {
       'one_off': 1.0,
       'returning': 1.0,
-      'premium': 1.25,
-      'asset_management': 1.15,
+      'premium': 1.0,
+      'asset_management': 1.0,
     },
     grade: {
       'standard': 0,
