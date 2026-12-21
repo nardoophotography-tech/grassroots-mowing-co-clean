@@ -262,7 +262,7 @@ export const Booking = () => {
           date:data.date,timeSlot:data.timeSlot,suburb:data.suburb?.trim()||'',
           address:data.location.address,name:data.name,phone:data.phone,email:data.email||'',
           clientType:data.clientType,servicePackage:data.serviceType,serviceGrade:data.serviceGrade,
-          squareFootage:data.squareFootage||0,conditionFactors:data.conditionFactors,
+          squareFootage:data.squareFootage||0,estimatedDurationMinutes:serviceDurationMinutes,conditionFactors:data.conditionFactors,
           addOnIds:data.addOns.filter(a=>a.selected).map(a=>a.id),
           expectedPriceCents:Math.round(snapshot.total*100),
         };
