@@ -1,6 +1,6 @@
 import { mowingService } from '../utils/mowingServiceCatalog.js';
 import { PricingRules, ConditionFactors, AddOn, ClientType, ServicePackage, ServiceGrade, PricingSnapshot, BillingType } from '../types';
-import { GST_RATE, deriveGstFromInclusive } from '../utils/money';
+import { round2 } from '../utils/money';
 
 export const calculateServicePrice = (
   rules: PricingRules,
@@ -58,9 +58,12 @@ export const calculateServicePrice = (
   }));
   const addOnTotal = addOnItems.reduce((sum, item) => sum + item.price, 0);
 
-  // 7. Standardized Pricing Logic — GST via the shared money util (rounded to cents)
-  const rawTotal = basePrice + tierAdjustment + gradeAdjustment + conditionSurcharge + urgencySurcharge + addOnTotal;
-  const { subtotal, gstAmount: gst, totalIncludingGst: total } = deriveGstFromInclusive(rawTotal);
+  // 7. GrassRoots is not currently GST registered. New quotes carry no GST.
+  // Historical invoice snapshots remain unchanged.
+  const rawTotal = round2(basePrice + tierAdjustment + gradeAdjustment + conditionSurcharge + urgencySurcharge + addOnTotal);
+  const subtotal = rawTotal;
+  const gst = 0;
+  const total = rawTotal;
 
   // 8. Quote Requirement Checks
   const isQuoteRequired = grade === 'extreme' || billingType === 'quote-required' || servicePackage === 'custom_quote' || total <= 0;
@@ -79,7 +82,7 @@ export const calculateServicePrice = (
     discount: 0,
     subtotal,
     gst,
-    gstRate: GST_RATE,
+    gstRate: 0,
     total,
     squareFootage,
     isQuoteRequired
