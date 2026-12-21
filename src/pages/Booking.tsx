@@ -92,6 +92,7 @@ export const Booking = () => {
   // to 'one_off' unless the URL param provides an override (e.g. ?type=asset_management).
   const initialExtra = mowingExtra(searchParams.get('extra'));
   const [quoteExtras,setQuoteExtras] = React.useState<string[]>(initialExtra ? [initialExtra.id] : []);
+  const [serviceDurationMinutes,setServiceDurationMinutes] = React.useState(60);
   const [step, setStep] = React.useState(initialExtra || contactlessRequest || property ? 2 : 1);
   const [requestedQuote, setRequestedQuote] = React.useState(Boolean(initialExtra) ||
     mowingService(searchParams.get('package') || '').quoteOnly);
@@ -178,7 +179,8 @@ export const Booking = () => {
       watchedValues.conditionFactors,
       (watchedValues.addOns || []).filter(a => a.selected),
       requestedQuote ? 'quote-required' : 'standard',
-      watchedValues.squareFootage
+      watchedValues.squareFootage,
+      serviceDurationMinutes
     );
   };
 
@@ -225,6 +227,7 @@ export const Booking = () => {
         servicePackage: (data.serviceType || 'standard_yard') as any,
         serviceType: data.serviceType,
         service: data.serviceType,
+        estimatedDurationMinutes: kind === 'booking' ? serviceDurationMinutes : undefined,
         jobType: data.serviceType,
         serviceGrade: data.serviceGrade,
         yardSize: data.squareFootage ? `${data.squareFootage} sqft` : "Town block",
@@ -604,7 +607,140 @@ export const Booking = () => {
                   </div>
                 )}
 
-                <p className="text-sm text-charcoal/80">Fixed residential prices include mowing, edging and blowing paths clear. Ask for a quote for extras, difficult access or overgrown grass.</p>
+                {!requestedQuote && (
+                  <div className="mt-4 rounded-xl border border-primary/15 bg-white p-4 space-y-2">
+                    <label htmlFor="service-duration" className="block text-sm font-bold text-charcoal">Estimated service time</label>
+                    <select id="service-duration" value={serviceDurationMinutes} onChange={e=>setServiceDurationMinutes(Number(e.target.value))} className="w-full rounded-lg border border-charcoal/20 bg-white p-3 text-sm">
+                      {[60,90,120,150,180,210,240].map(minutes => <option key={minutes} value={minutes}>{minutes + ' minutes · 
+                {!requestedQuote && <label className="flex gap-2 items-center text-sm">
+                  <input type="checkbox" checked={watchedValues.conditionFactors.obstacles==='high'}
+                    onChange={e=>setValue('conditionFactors.obstacles',e.target.checked?'high':'low')} />
+                  I need extra work, or the lawn is overgrown or hard to access
+                </label>}
+
+                <Button 
+                  type="button" 
+                  onClick={() => {
+                    if (isQuote) setValue('date', undefined);
+                    setStep(isQuote ? 5 : 4);
+                  }}
+                  disabled={!watchedValues.serviceType}
+                  className="w-full bg-primary h-12 rounded-full font-black uppercase tracking-widest text-[10px] shadow-premium disabled:opacity-50"
+                >
+                  {isQuote ? 'Review Quote Request' : 'Choose a Time'} <ChevronRight className="h-4 w-4 ml-1" />
+                </Button>
+              </CardContent>
+            </Card>
+          )}
+
+          {step === 5 && (
+            <Card className="border-border shadow-premium rounded-[32px] overflow-hidden bg-surface/80 backdrop-blur-sm">
+              <CardHeader className="bg-primary/5 py-4 border-b border-border">
+                <CardTitle className="flex items-center gap-2 font-black text-charcoal uppercase tracking-tight italic text-sm">
+                  <CheckCircle2 size={16} className="text-primary" />
+                  {isQuote ? 'Review Quote Request' : 'Price Summary'}
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4 pt-4 px-4 pb-6">
+                {(() => {
+                  const est = calculateEstimate();
+                  return (
+                    <div className="bg-background p-4 rounded-2xl border border-border space-y-3">
+                      <div className="flex justify-between text-xs sm:text-[9px] font-bold text-charcoal/80 sm:text-clay sm:uppercase sm:italic border-b border-border/40 pb-2">
+                        <span>Customer</span>
+                        <span className="text-charcoal">{watchedValues.name}</span>
+                      </div>
+                      <div className="flex justify-between text-xs sm:text-[9px] font-bold text-charcoal/80 sm:text-clay sm:uppercase sm:italic">
+                        <span>Service</span>
+                        <div className="text-right flex flex-col items-end">
+                          <span className="text-charcoal">{est.packageName}</span>
+                          <span className="text-xs sm:text-[10px] text-charcoal/80 normal-case mt-1 max-w-[200px] leading-snug">
+                            {mowingService(watchedValues.serviceType, est.packageName, settings?.pricing?.packageDetails?.[watchedValues.serviceType as keyof typeof settings.pricing.packageDetails]?.description).description}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex justify-between text-xs sm:text-[9px] font-bold text-charcoal/80 sm:text-clay sm:uppercase sm:italic">
+                        <span>{isQuote ? 'Booking' : 'Date'}</span>
+                        <span className="text-charcoal">{isQuote ? 'No time reserved' : watchedValues.date ? new Date(watchedValues.date).toLocaleDateString('en-AU', { day: 'numeric', month: 'long', year: 'numeric' }) : '—'}</span>
+                      </div>
+                      <div className="border-t border-border/40 pt-2">
+                        {isQuote ? (
+                          <div className="flex justify-between items-center">
+                            <span className="text-[10px] font-black text-primary uppercase tracking-[0.2em] italic">Custom Quote</span>
+                            <span className="text-sm font-black text-clay italic">We'll be in touch</span>
+                          </div>
+                        ) : (
+                          <>
+                            <div className="flex justify-between text-[9px] text-clay mb-1">
+                              <span>Subtotal (excl. GST)</span>
+                              <span>${est.subtotal.toFixed(2)}</span>
+                            </div>
+                            <div className="flex justify-between text-[9px] text-clay mb-2">
+                              <span>GST (10%)</span>
+                              <span>${est.gst.toFixed(2)}</span>
+                            </div>
+                            <div className="flex justify-between items-center">
+                              <span className="text-[10px] font-black text-primary uppercase tracking-[0.2em] italic">Total (inc. GST)</span>
+                              <span className="text-xl font-black text-primary">${est.total.toFixed(2)}</span>
+                            </div>
+                            {watchedValues.clientType === 'one_off' && <p className="text-sm font-semibold text-charcoal mt-2">Cash on arrival. Nothing is charged online.</p>}
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
+                {isQuote && <div className="space-y-2">
+                  <fieldset className="space-y-1 mb-4">
+                    <legend className="text-sm font-bold mb-2">What would you like quoted? <span className="font-normal">(optional)</span></legend>
+                    {PUBLIC_MOWING_EXTRAS.map(extra=>(
+                      <label key={extra.id} className="flex items-center gap-2 text-sm min-h-8">
+                        <input type="checkbox" checked={quoteExtras.includes(extra.id)}
+                          onChange={event=>{const checked=event.target.checked;setQuoteExtras(ids=>checked?[...new Set([...ids,extra.id])]:ids.filter(id=>id!==extra.id));}} />
+                        {extra.label}
+                      </label>
+                    ))}
+                  </fieldset>
+                  <Label htmlFor="quote-notes">What work do you need?</Label>
+                  <Textarea id="quote-notes" {...register('notes')} aria-invalid={!!errors.notes} aria-describedby={errors.notes ? 'intake-notes-error' : undefined} placeholder={contactlessRequest ? "Tell us what needs mowing and how we can access it. Please leave out gate codes." : "Tell us the size, condition and access so we can price the work."} />
+                  {errors.notes?.message && <p id="intake-notes-error" role="alert" className="text-sm text-deep-red">{errors.notes.message}</p>}
+                </div>}
+                {!isQuote && !bookingsOpen ? (
+                  <div className="w-full rounded-2xl bg-ochre/10 border border-ochre/30 p-4 text-center">
+                    <p className="text-[11px] font-black text-ochre uppercase tracking-[0.15em] italic">
+                      Online bookings open {bookingSettings?.bookingIntakeOpenDate ?? '2026-06-26'}.
+                    </p>
+                    <p className="text-[10px] text-clay/70 mt-1">
+                      You can view the form now, but bookings cannot be submitted yet.
+                    </p>
+                  </div>
+                ) : (
+                  <Button type="submit" className="w-full bg-secondary hover:bg-secondary-hover text-white h-14 rounded-full font-black uppercase tracking-[0.2em] text-[11px] shadow-premium italic" isLoading={isSubmitting}>
+                    {(() => {
+                      const est = calculateEstimate();
+                      return isQuote ? "Send Quote Request" : "Confirm Booking";
+                    })()} 
+                    {(() => {
+                      const est = calculateEstimate();
+                      return !isQuote && <Zap size={16} className="ml-2" />;
+                    })()}
+                  </Button>
+                )}
+              </CardContent>
+            </Card>
+          )}
+
+        </form>
+      </div>
+    </div>
+  );
+};
+ + Math.round(129*minutes/60)}</option>)}
+                    </select>
+                    <p className="text-xs text-charcoal/70">60-minute minimum. Additional time is booked in 30-minute increments. GST is not charged.</p>
+                  </div>
+                )}
+                <p className="text-sm text-charcoal/80">Standard mowing includes mowing, whipper snipping and blowing paths clear. Additional work, difficult access, overgrown grass and green-waste removal may require a separate quote.</p>
                 {!requestedQuote && <label className="flex gap-2 items-center text-sm">
                   <input type="checkbox" checked={watchedValues.conditionFactors.obstacles==='high'}
                     onChange={e=>setValue('conditionFactors.obstacles',e.target.checked?'high':'low')} />
