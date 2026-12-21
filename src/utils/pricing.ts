@@ -165,6 +165,6 @@ export function calculateBookingPrice(
     estimatedTotal: snapshot.total,
     snapshot,
     isQuoteRequired: false,
-    explanation: `$${snapshot.total.toFixed(2)} estimated (inc. GST)`,
+    explanation: `$${snapshot.total.toFixed(2)} estimated; GST not charged`,
   };
 }
