@@ -3,7 +3,7 @@ import { mowingService } from '../utils/mowingServiceCatalog.js';
 import type { AddOn, BillingType, ClientType, ConditionFactors, PricingRules, ServiceGrade } from '../types';
 
 const HOURLY_RATE = 129;
-const ALLOWED_DURATIONS = [60, 90, 120, 150, 180, 210, 240];
+export const ALLOWED_DURATIONS = [60, 90, 120, 150, 180, 210, 240];
 const standardRates: Record<string,number> = { town_block: HOURLY_RATE, residential_standard: HOURLY_RATE, standard_yard: HOURLY_RATE, premium_estate: HOURLY_RATE, corner_block: HOURLY_RATE, corner_blocks: HOURLY_RATE };
 
 export function mountIsaStandardRate(id:string):number|undefined {
@@ -12,7 +12,7 @@ export function mountIsaStandardRate(id:string):number|undefined {
 
 export function mountIsaDurationPrice(durationMinutes:number):number {
   if (!ALLOWED_DURATIONS.includes(durationMinutes)) throw new Error('Bookings require a 60-minute minimum and additional 30-minute increments.');
-  return Math.round(HOURLY_RATE * durationMinutes / 60);
+  return HOURLY_RATE * durationMinutes / 60;
 }
 
 export function calculatePublicLawnPrice(rules:PricingRules, id:string, clientType:ClientType, grade:ServiceGrade, factors:ConditionFactors, addOns:AddOn[], billingType:BillingType='standard', squareFootage=0, durationMinutes=60) {
